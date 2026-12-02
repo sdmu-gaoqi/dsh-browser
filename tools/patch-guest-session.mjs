@@ -9,7 +9,7 @@
  * `persist:`-prefixed name; every other file is copied byte-for-byte and the
  * archive is re-verified after writing.
  *
- * The plugin's in-page console (Eruda) needs no host patch — it is injected into
+ * The plugin injects nothing that needs a host patch — everything it adds lives in
  * the guest document itself.
  *
  *   node tools/patch-guest-session.mjs status

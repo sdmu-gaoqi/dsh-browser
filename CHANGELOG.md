@@ -1,5 +1,10 @@
 # 变更记录
 
+## 0.0.4
+
+- 去掉页面内注入的 Eruda：不再往网页里塞控制台和悬浮入口按钮，站点看到的是干净的浏览器环境。`client.js` 从 551KB 降到 61KB，每次开页面少跑一份 550KB 的脚本。
+- 删掉只为它服务的 `tools/inline-eruda.mjs`，README 与 `docs/DETAIL*.md` 的相关说明同步更新。
+
 ## 0.0.3
 
 - 修复：`client.js` 里 `__ModuleLoader__.load({ id })` 写成了不存在的 `dsh-browser`。宿主侧按包名 `@wagq/dsh-browser` 去导入这个 bundle，找不到注册过的 id 就报 `loaded without registering`，于是 Host 半侧明明 `active`，左侧却没有「书签导航」入口。现在 id 与包名一致。
