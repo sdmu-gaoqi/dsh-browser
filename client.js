@@ -489,10 +489,19 @@ window.__ModuleLoader__.load({
 .bb-dock-resize[data-axis=corner]{right:0;bottom:0;width:16px;height:16px;display:flex;align-items:flex-end;justify-content:flex-end;padding:0 2px 2px 0;box-sizing:border-box;cursor:nwse-resize;color:var(--dsw-alias-label-tertiary,#8b94a3)}
 .bb-dock-resize[data-axis=corner]:hover{color:var(--dsw-alias-label-primary,#e8e9ea)}
 .bb-dock-resize-glyph{display:block;pointer-events:none}
-.bb-dock[data-compact=true]{padding:0;border:0;border-radius:8px;background:transparent;align-items:center;justify-content:center}
-.bb-dock[data-compact=true] .bb-dock-resize[data-axis=right]{top:0;bottom:10px;width:4px}
-.bb-dock[data-compact=true] .bb-dock-resize[data-axis=bottom]{left:0;right:10px;height:4px}
-.bb-dock[data-compact=true] .bb-dock-resize[data-axis=corner]{width:10px;height:10px}
+.bb-dock[data-narrow=true]{padding:4px;gap:4px}
+.bb-dock[data-narrow=true] .bb-dock-body{border-radius:6px}
+.bb-dock[data-tiny=true]{padding:0;border:0;gap:0}
+.bb-dock[data-tiny=true] .bb-dock-body{border-radius:6px}
+.bb-dock[data-tiny=true] .bb-dock-resize[data-axis=right]{top:24px;bottom:12px;width:4px}
+.bb-dock[data-tiny=true] .bb-dock-resize[data-axis=bottom]{left:0;right:12px;height:4px}
+.bb-dock[data-tiny=true] .bb-dock-resize[data-axis=corner]{width:12px;height:12px}
+.bb-dock[data-short=true]{padding:0;border:0;gap:0;background:transparent}
+.bb-dock[data-short=true] .bb-dock-head{height:100%}
+.bb-dock[data-short=true] .bb-dock-head--end{justify-content:flex-end}
+.bb-dock[data-short=true] .bb-dock-resize[data-axis=right]{top:0;bottom:10px;width:4px}
+.bb-dock[data-short=true] .bb-dock-resize[data-axis=bottom]{right:10px}
+.bb-dock[data-short=true] .bb-dock-resize[data-axis=corner]{width:10px;height:10px}
 @media (prefers-reduced-motion:reduce){.bb-loadbar{animation:none;width:100%;opacity:.6}}
 `;
     function installStyles() {
@@ -1287,8 +1296,10 @@ window.__ModuleLoader__.load({
       const sizeRef = React.useRef(size);
       sizeRef.current = size;
       const resizeRef = React.useRef(null);
-      const compact = !!size && (size.width <= DOCK_COMPACT_THRESHOLD || size.height <= DOCK_COMPACT_THRESHOLD);
-      const expanded = minimized && !collapsed && wide && !compact;
+      const narrow = !!size && size.width < 120;
+      const tiny = !!size && size.width <= DOCK_COMPACT_THRESHOLD;
+      const short = !!size && size.height <= DOCK_COMPACT_THRESHOLD;
+      const expanded = minimized && !collapsed && wide && !short;
       React.useEffect(() => {
         if (!expanded) return undefined;
         const host = hostRef.current;
@@ -1340,13 +1351,14 @@ window.__ModuleLoader__.load({
         event.stopPropagation();
         const rect = card.getBoundingClientRect();
         const parent = card.parentElement;
-        const maxWidth = Math.max(DOCK_MIN_SIZE, parent ? parent.getBoundingClientRect().width : rect.width);
+        const parentWidth = parent ? parent.getBoundingClientRect().width : rect.width;
+        const maxWidth = Math.max(DOCK_MIN_SIZE, parentWidth);
         const maxHeight = Math.max(DOCK_MIN_SIZE, Math.min(window.innerHeight - 120, DOCK_MAX_HEIGHT));
+        const start = { width: rect.width, height: rect.height };
         const startX = event.clientX;
         const startY = event.clientY;
         const pointerId = event.pointerId;
         const pointerType = event.pointerType || 'mouse';
-        const start = { width: rect.width, height: rect.height };
         let moved = false;
         let next = { width: Math.round(start.width), height: Math.round(start.height) };
         const target = event.currentTarget;
@@ -1425,20 +1437,10 @@ window.__ModuleLoader__.load({
         h('div', { key: 'corner', className: 'bb-dock-resize', 'data-axis': 'corner', title: t('dockResize'), onPointerDown: event => beginResize(event, 'xy') },
           h('span', { className: 'bb-dock-resize-glyph' }, h(ResizeGripIcon))),
       ];
-      if (compact) {
-        return h('section', {
-          ref: cardRef, className: 'bb-dock', 'data-compact': 'true', 'data-resizing': resizing ? 'true' : undefined,
-          'aria-label': t('dockTitle'), style: sizeStyle,
-        },
-          h('button', {
-            type: 'button', className: 'bb-dock-toggle', title: t('collapse'), 'aria-label': t('collapse'),
-            onClick: () => dock.collapse(),
-          }, h(MinusIcon, { size: 14 })),
-          resizeHandles);
-      }
       const idle = !page.address;
       return h('section', {
         ref: cardRef, className: 'bb-dock', 'data-resizing': resizing ? 'true' : undefined,
+        'data-narrow': narrow ? 'true' : undefined, 'data-tiny': tiny ? 'true' : undefined, 'data-short': short ? 'true' : undefined,
         'aria-label': t('dockTitle'), style: sizeStyle,
       },
         h('div', { className: showTitle ? 'bb-dock-head' : 'bb-dock-head bb-dock-head--end' },
@@ -1450,9 +1452,9 @@ window.__ModuleLoader__.load({
             type: 'button', className: 'bb-dock-toggle', title: t('collapse'), 'aria-label': t('collapse'),
             onClick: () => dock.collapse(),
           }, h(MinusIcon, { size: 14 }))),
-        h('div', { className: 'bb-dock-body' },
+        short ? null : h('div', { className: 'bb-dock-body' },
           h('div', { className: 'bb-dock-host', ref: hostRef, 'data-hidden': idle ? 'true' : 'false' }),
-          idle ? h('div', { className: 'bb-dock-idle' }, t('dockIdle')) : null),
+          idle ? h('div', { className: 'bb-dock-idle' }, narrow ? h(BookmarkIcon, { size: 14 }) : t('dockIdle')) : null),
         resizeHandles);
     }
 
