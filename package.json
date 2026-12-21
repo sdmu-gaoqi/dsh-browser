@@ -1,6 +1,6 @@
 {
   "name": "@wagq/dsh-browser",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Bookmark strip for DeepSeek Harness: a compact bookmark bar on top, a large inline browser below, and a desktop/mobile user agent per bookmark.",
   "keywords": [
     "dsh-plugin",
@@ -52,7 +52,6 @@
     }
   }
 }
-
 
 
 
