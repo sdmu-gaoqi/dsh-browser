@@ -32,6 +32,14 @@ window.__ModuleLoader__.load({
     const NS = 'dshBookmarkBar';
     const GUEST_ACCOUNT = 'dsh-bookmark-bar';
     const STYLE_KEY = 'dsh-bookmark-bar/css';
+    const DOCK_ID = 'dsh-bookmark-dock';
+    const DOCK_STATE_KEY = 'dsh-bookmark-bar:dock';
+    const DOCK_RECT_KEY = 'dsh-bookmark-bar:dock-rect';
+    const DOCK_DEFAULT_WIDTH = 340;
+    const DOCK_DEFAULT_HEIGHT = 260;
+    const DOCK_MIN_WIDTH = 96;
+    const DOCK_MIN_HEIGHT = 64;
+    const DOCK_MAX_HEIGHT = 720;
 
     const DESKTOP_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
     const MOBILE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
@@ -43,6 +51,11 @@ window.__ModuleLoader__.load({
         idleHint: '点书签会在这个面板里打开网页；每个书签可以单独选桌面或移动端 UA。',
         open: '打开',
         manage: '管理书签',
+        minimize: '缩小到工作台',
+        dockTitle: '书签导航',
+        dockIdle: '还没有打开网页，点击左侧「书签导航」返回完整面板。',
+        dockMove: '拖动标题栏移动窗口',
+        dockResize: '拖动边缘或右下角调整窗口大小',
         closePanel: '关闭书签导航',
         back: '后退',
         forward: '前进',
@@ -82,6 +95,11 @@ window.__ModuleLoader__.load({
         idleHint: 'A bookmark opens in this panel. Each one keeps its own desktop or mobile user agent.',
         open: 'Open',
         manage: 'Manage bookmarks',
+        minimize: 'Minimize to workbench',
+        dockTitle: 'Bookmarks',
+        dockIdle: 'No page is open yet. Click Bookmarks in the sidebar to reopen the full panel.',
+        dockMove: 'Drag the title bar to move the window',
+        dockResize: 'Drag an edge or the corner to resize the window',
         closePanel: 'Close bookmarks',
         back: 'Back',
         forward: 'Forward',
@@ -361,6 +379,17 @@ window.__ModuleLoader__.load({
     function CloseIcon({ size = 13 }) { return h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', 'aria-hidden': true }, h('path', { d: 'M6 6l12 12M18 6L6 18' })); }
     function DesktopIcon({ size = 13 }) { return h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('rect', { x: 3, y: 4, width: 18, height: 12, rx: 1.6 }), h('path', { d: 'M9 20h6M12 16v4' })); }
     function MobileIcon({ size = 13 }) { return h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('rect', { x: 7, y: 2.5, width: 10, height: 19, rx: 2.2 }), h('path', { d: 'M11 18.5h2' })); }
+    const MinimizeIcon = ({ size = 14 }) =>
+      h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
+        h('path', { d: 'M13 4h6a1 1 0 0 1 1 1v6' }),
+        h('path', { d: 'M20 4l-7 7' }),
+        h('path', { d: 'M11 20H5a1 1 0 0 1-1-1v-6' }),
+        h('path', { d: 'M4 20l7-7' }));
+    const ResizeGripIcon = ({ size = 11 }) =>
+      h('svg', { width: size, height: size, viewBox: '0 0 12 12', fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', 'aria-hidden': true },
+        h('path', { d: 'M10.5 5.5 5.5 10.5' }),
+        h('path', { d: 'M10.5 8.5 8.5 10.5' }),
+        h('path', { d: 'M10.5 2.5 2.5 10.5' }));
 
     // ---------- styles ----------
     const CSS = `
@@ -397,6 +426,7 @@ window.__ModuleLoader__.load({
    the webview. */
 .bb-lane{position:fixed;left:0;top:0;width:0;height:0;z-index:4;display:flex;overflow:hidden;background:var(--dsw-alias-bg-base,#111318)}
 .bb-lane[data-visible=false]{visibility:hidden;pointer-events:none}
+.bb-lane[data-mini=true]{z-index:19;border-radius:9px}
 .bb-lane>webview{display:flex;flex:1;width:100%;height:100%;border:0}
 .bb-loadbar{position:absolute;top:0;left:0;height:2px;width:35%;border-radius:2px;background:var(--dsw-alias-state-business-primary,#4176e6);animation:bb-indeterminate 1.15s ease-in-out infinite;z-index:6}
 @keyframes bb-indeterminate{0%{transform:translateX(-100%)}100%{transform:translateX(320%)}}
@@ -429,6 +459,23 @@ window.__ModuleLoader__.load({
 .bb-dialog-empty{color:var(--dsw-alias-label-tertiary,#8b94a3);font-size:11px;padding:6px 2px}
 .bb-hint{color:var(--dsw-alias-label-tertiary,#8b94a3);font-size:10.5px;line-height:1.6}
 .bb-toast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);padding:6px 12px;border-radius:8px;background:var(--dsw-alias-bg-overlay,#2b2f37);color:var(--dsw-alias-label-primary,#e8e9ea);box-shadow:0 6px 22px rgba(0,0,0,.24);font-size:11px;pointer-events:none;z-index:9;max-width:calc(100% - 24px)}
+.bb-dock{position:fixed;z-index:21;display:flex;flex-direction:column;border:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.35));border-radius:10px;background:transparent;box-shadow:0 10px 32px rgba(0,0,0,.28);overflow:hidden;pointer-events:none;font:inherit;color:var(--dsw-alias-label-primary,#e8e9ea);touch-action:none}
+.bb-dock[data-interaction=move]{box-shadow:0 14px 40px rgba(0,0,0,.34)}
+.bb-dock-grab{position:absolute;z-index:4;top:0;left:0;right:0;height:30px;pointer-events:auto;cursor:grab;touch-action:none;background:linear-gradient(to bottom,rgba(0,0,0,.34),rgba(0,0,0,0))}
+.bb-dock[data-interaction=move] .bb-dock-grab{cursor:grabbing}
+.bb-dock-body{position:relative;flex:1;min-height:0;pointer-events:none}
+.bb-dock-host{position:absolute;inset:0}
+.bb-dock-host[data-hidden=true]{display:none}
+.bb-dock-idle{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:32px 16px 16px;text-align:center;font-size:11.5px;line-height:1.6;color:var(--dsw-alias-label-secondary,#a8adb5);background:var(--dsw-alias-bg-base,#111318);pointer-events:none}
+.bb-dock[data-interaction=resize-right],.bb-dock[data-interaction=resize-bottom],.bb-dock[data-interaction=resize-corner]{user-select:none}
+.bb-dock-resize{position:absolute;z-index:6;pointer-events:auto;touch-action:none}
+.bb-dock-resize[data-axis=right]{top:0;right:0;bottom:16px;width:5px;cursor:ew-resize}
+.bb-dock-resize[data-axis=left]{top:0;left:0;bottom:16px;width:5px;cursor:ew-resize}
+.bb-dock-resize[data-axis=bottom]{left:0;right:16px;bottom:0;height:5px;cursor:ns-resize}
+.bb-dock-resize[data-axis=top]{left:0;right:0;top:0;height:5px;cursor:ns-resize}
+.bb-dock-resize[data-axis=corner]{right:0;bottom:0;width:16px;height:16px;display:flex;align-items:flex-end;justify-content:flex-end;padding:0 2px 2px 0;box-sizing:border-box;cursor:nwse-resize;color:rgba(255,255,255,.72)}
+.bb-dock-resize[data-axis=corner]:hover{color:#fff}
+.bb-dock-resize-glyph{display:block;pointer-events:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
 @media (prefers-reduced-motion:reduce){.bb-loadbar{animation:none;width:100%;opacity:.6}}
 `;
     function installStyles() {
@@ -550,7 +597,9 @@ window.__ModuleLoader__.load({
       const state = { address: '', title: '', loading: false, canBack: false, canForward: false, error: '' };
       const listeners = new Set();
       let container = null;
-      let host = null;
+      let mainHost = null;
+      let miniHost = null;
+      let miniEnabled = false;
       let bridge = null;
       let element = null;
       let entry = null;
@@ -595,12 +644,13 @@ window.__ModuleLoader__.load({
         frame = 0;
         const box = layer();
         if (!box) return;
-        const hidden = suspended || !host || !host.isConnected || !element || !entry;
+        const target = miniEnabled ? miniHost : mainHost;
+        const hidden = suspended || !target || !target.isConnected || !element || !entry;
         if (hidden) {
           if (lastBox !== 'hidden') { box.setAttribute('data-visible', 'false'); lastBox = 'hidden'; }
           return;
         }
-        const rect = host.getBoundingClientRect();
+        const rect = target.getBoundingClientRect();
         if (rect.width < 1 || rect.height < 1) {
           if (lastBox !== 'hidden') { box.setAttribute('data-visible', 'false'); lastBox = 'hidden'; }
           return;
@@ -613,6 +663,7 @@ window.__ModuleLoader__.load({
           box.style.width = `${rect.width}px`;
           box.style.height = `${rect.height}px`;
         }
+        box.setAttribute('data-mini', miniEnabled ? 'true' : 'false');
         if (box.getAttribute('data-visible') !== 'true') box.setAttribute('data-visible', 'true');
       }
       function schedule() {
@@ -623,10 +674,15 @@ window.__ModuleLoader__.load({
       }
       function startWatching() {
         if (typeof window === 'undefined') return;
-        if (!observer && typeof ResizeObserver === 'function' && host) {
+        if (!observer && typeof ResizeObserver === 'function') {
           observer = new ResizeObserver(schedule);
         }
-        if (observer && host) { try { observer.observe(host); } catch (error) {} }
+        if (observer) {
+          for (const node of [mainHost, miniHost]) {
+            if (!node) continue;
+            try { observer.observe(node); } catch (error) {}
+          }
+        }
         window.addEventListener('resize', schedule);
         window.addEventListener('scroll', schedule, true);
         document.addEventListener('visibilitychange', schedule);
@@ -859,18 +915,39 @@ window.__ModuleLoader__.load({
         },
         attachHost(node) {
           if (disposed) return;
-          host = node || null;
+          mainHost = node || null;
           layer();
-          if (host) startWatching();
+          if (mainHost) startWatching();
           schedule();
         },
         detachHost(node) {
-          if (node && host !== node) return;
-          stopWatching();
-          host = null;
+          if (node && mainHost !== node) return;
+          mainHost = null;
           lastBox = '';
-          place();
+          if (!miniHost) stopWatching();
+          schedule();
         },
+        attachMiniHost(node) {
+          if (disposed) return;
+          miniHost = node || null;
+          layer();
+          if (miniHost) startWatching();
+          schedule();
+        },
+        detachMiniHost(node) {
+          if (node && miniHost !== node) return;
+          miniHost = null;
+          lastBox = '';
+          if (!mainHost) stopWatching();
+          schedule();
+        },
+        setMini(flag) {
+          if (disposed) return;
+          miniEnabled = !!flag;
+          lastBox = '';
+          schedule();
+        },
+        refresh: schedule,
         setSuspended(flag) {
           suspended = !!flag;
           schedule();
@@ -882,7 +959,8 @@ window.__ModuleLoader__.load({
           destroyGuest();
           if (readyTimer) { clearTimeout(readyTimer); readyTimer = null; }
           if (container) { try { container.remove(); } catch (error) {} container = null; }
-          host = null;
+          mainHost = null;
+          miniHost = null;
           listeners.clear();
         },
       };
@@ -890,9 +968,10 @@ window.__ModuleLoader__.load({
     }
 
     // ---------- the panel ----------
-    function BookmarkBrowser({ ctx, onClose }) {
+    function BookmarkBrowser({ ctx, dock, onClose }) {
       const lane = browserLane();
       const data = useData();
+      const minimized = useDock(dock);
       const restored = React.useMemo(() => readSession(), []);
       const hostRef = React.useRef(null);
       const addrRef = React.useRef(null);
@@ -935,9 +1014,10 @@ window.__ModuleLoader__.load({
       React.useEffect(() => { lane.setSuspended(dialog); }, [lane, dialog]);
       React.useEffect(() => {
         if (!restored) return;
+        if (minimized) return;
         if (lane.hasGuest() && lane.snapshot().address) return;
         lane.navigate(restored.url, restored.device);
-      }, [lane, restored]);
+      }, [lane, minimized, restored]);
 
       const openBookmark = bookmark => {
         setOpened(bookmark);
@@ -988,6 +1068,7 @@ window.__ModuleLoader__.load({
         lane.retry();
       };
       React.useEffect(() => {
+        if (minimized) return undefined;
         const onKeyDown = event => {
           if (event.key !== 'Escape') return;
           if (dialog) { setDialog(false); return; }
@@ -996,7 +1077,7 @@ window.__ModuleLoader__.load({
         };
         document.addEventListener('keydown', onKeyDown);
         return () => document.removeEventListener('keydown', onKeyDown);
-      }, [dialog, opened, onClose]);
+      }, [dialog, minimized, opened, onClose]);
 
       const applyBookmarks = rows => {
         store.replaceBookmarks(rows);
@@ -1022,6 +1103,10 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'bb-item-name' }, bookmark.name),
                 bookmark.device === 'mobile' ? h('span', { className: 'bb-item-dev' }, h(MobileIcon, { size: 12 })) : null))),
           h('div', { className: 'bb-strip-tools' },
+            h('button', {
+              type: 'button', className: 'bb-iconbtn', title: t('minimize'), 'aria-label': t('minimize'),
+              onClick: () => dock.minimize(),
+            }, h(MinimizeIcon)),
             h('button', { type: 'button', className: 'bb-iconbtn', title: t('manage'), 'aria-label': t('manage'), onClick: () => setDialog(true) }, h(GearIcon)),
             h('button', { type: 'button', className: 'bb-iconbtn', title: t('closePanel'), 'aria-label': t('closePanel'), onClick: onClose }, h(CloseIcon)))),
         opened ? h('div', { className: 'bb-nav' },
@@ -1082,6 +1167,260 @@ window.__ModuleLoader__.load({
 
     function BookmarkPanelIcon({ size = 16 }) { return h(BookmarkIcon, { size }); }
 
+    function createDock(ctx) {
+      let minimized = readDockState();
+      const listeners = new Set();
+      const notify = () => { for (const listener of listeners) { try { listener(); } catch (error) { console.error(error); } } };
+      const activePanel = () => ctx.layout?.panelInfo?.getSnapshot?.().activePanelId ?? null;
+      const leavePanel = () => {
+        if (activePanel() !== PANEL_ID) return;
+        try { ctx.layout?.selectPanel?.(null); }
+        catch (error) { console.warn('[dsh-bookmark-bar] leave panel failed', error); }
+      };
+      const dock = {
+        isMinimized: () => minimized,
+        subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+        notifyLocale: notify,
+        setMinimized(next) {
+          if (minimized === next) return;
+          minimized = next;
+          writeDockState(next);
+          notify();
+          if (next) {
+            leavePanel();
+            return;
+          }
+          if (activePanel() === PANEL_ID) return;
+          try { ctx.layout?.selectPanel?.(PANEL_ID); }
+          catch (error) {
+            minimized = true;
+            writeDockState(true);
+            notify();
+          }
+        },
+        minimize() { dock.setMinimized(true); },
+        restore() { dock.setMinimized(false); },
+      };
+      if (typeof ctx.layout?.panelInfo?.subscribe === 'function') {
+        ctx.effect(() => ctx.layout.panelInfo.subscribe(() => {
+          if (!dock.isMinimized()) return;
+          if (activePanel() !== PANEL_ID) return;
+          queueMicrotask(() => dock.restore());
+        }), `${NS}:dock-guard`);
+      }
+      ctx.effect(() => { if (dock.isMinimized()) leavePanel(); }, `${NS}:dock-leave-panel`);
+      return dock;
+    }
+    function readDockState() {
+      try { return window.sessionStorage?.getItem(DOCK_STATE_KEY) === 'true'; }
+      catch (error) { return false; }
+    }
+    function writeDockState(value) {
+      try {
+        if (value) window.sessionStorage?.setItem(DOCK_STATE_KEY, 'true');
+        else window.sessionStorage?.removeItem(DOCK_STATE_KEY);
+      } catch (error) {}
+    }
+    function useDock(dock) { return React.useSyncExternalStore(dock.subscribe, dock.isMinimized, dock.isMinimized); }
+    function dockBounds() {
+      const width = Math.max(1, window.innerWidth || 0);
+      const height = Math.max(1, window.innerHeight || 0);
+      const gap = 14;
+      const maxWidth = Math.max(160, width - gap * 2);
+      const maxHeight = Math.max(110, height - gap * 2);
+      return {
+        gap,
+        maxWidth,
+        maxHeight,
+        minWidth: Math.min(DOCK_MIN_WIDTH, maxWidth),
+        minHeight: Math.min(DOCK_MIN_HEIGHT, maxHeight),
+      };
+    }
+    function clampDockRect(rect) {
+      const bounds = dockBounds();
+      const maxHeight = Math.min(bounds.maxHeight, DOCK_MAX_HEIGHT);
+      const width = Math.round(Math.min(bounds.maxWidth, Math.max(bounds.minWidth, rect.width)));
+      const height = Math.round(Math.min(maxHeight, Math.max(bounds.minHeight, rect.height)));
+      const left = Math.round(Math.min(bounds.maxWidth - width, Math.max(bounds.gap, rect.left)));
+      const top = Math.round(Math.min(bounds.maxHeight - height, Math.max(bounds.gap, rect.top)));
+      return { left, top, width, height };
+    }
+    function defaultDockRect() {
+      const bounds = dockBounds();
+      const width = Math.min(bounds.maxWidth, DOCK_DEFAULT_WIDTH);
+      const height = Math.min(bounds.maxHeight, DOCK_DEFAULT_HEIGHT);
+      const viewportHeight = window.innerHeight || bounds.maxHeight;
+      return { left: bounds.gap, top: Math.max(bounds.gap, viewportHeight - bounds.gap - height), width, height };
+    }
+    function readDockRect() {
+      try {
+        const raw = window.localStorage?.getItem(DOCK_RECT_KEY);
+        if (!raw) return null;
+        const value = JSON.parse(raw);
+        if (!value || !['left', 'top', 'width', 'height'].every(key => Number.isFinite(value[key]))) return null;
+        return clampDockRect(value);
+      } catch (error) { return null; }
+    }
+    function writeDockRect(rect) {
+      try { window.localStorage?.setItem(DOCK_RECT_KEY, JSON.stringify(rect)); } catch (error) {}
+    }
+    const readViewportKey = () => `${window.innerWidth || 0}x${window.innerHeight || 0}`;
+    const subscribeViewport = listener => {
+      window.addEventListener('resize', listener);
+      return () => window.removeEventListener('resize', listener);
+    };
+    function useViewportSize() { return React.useSyncExternalStore(subscribeViewport, readViewportKey, () => '0x0'); }
+    function BookmarkDock({ dock, lane }) {
+      const minimized = useDock(dock);
+      const viewportKey = useViewportSize();
+      const hostRef = React.useRef(null);
+      const [page, setPage] = React.useState(() => lane.snapshot());
+      const [rect, setRect] = React.useState(() => readDockRect() || defaultDockRect());
+      const [interaction, setInteraction] = React.useState('');
+      const interactionRef = React.useRef(null);
+      const laneRef = React.useRef(lane);
+      laneRef.current = lane;
+      const rectRef = React.useRef(rect);
+      rectRef.current = rect;
+      React.useEffect(() => { setRect(current => clampDockRect(current)); }, [viewportKey]);
+      React.useEffect(() => { lane.refresh?.(); }, [lane, rect, minimized]);
+      React.useEffect(() => () => {
+        const active = interactionRef.current;
+        if (!active) return;
+        active.finish();
+      }, []);
+      const beginInteraction = (event, kind, axis = '') => {
+        if (event.button !== undefined && event.button !== 0) return;
+        if (event.target?.closest?.('button')) return;
+        if (interactionRef.current) return;
+        event.preventDefault();
+        const startX = event.clientX;
+        const startY = event.clientY;
+        const pointerId = event.pointerId;
+        const pointerType = event.pointerType || 'mouse';
+        const start = rectRef.current;
+        const bounds = dockBounds();
+        let moved = false;
+        let next = start;
+        const target = event.currentTarget;
+        const move = moveEvent => {
+          if (moveEvent.pointerId !== undefined && pointerId !== undefined && moveEvent.pointerId !== pointerId) return;
+          if (moveEvent.buttons === 0 && event.pointerType === 'mouse') return;
+          const dx = moveEvent.clientX - startX;
+          const dy = moveEvent.clientY - startY;
+          if (!moved && Math.abs(dx) + Math.abs(dy) < 2) return;
+          moved = true;
+          if (kind === 'move') {
+            next = clampDockRect({ ...start, left: start.left + dx, top: start.top + dy });
+          } else {
+            const right = start.left + start.width;
+            const bottom = start.top + start.height;
+            const maxHeight = Math.min(bounds.maxHeight, DOCK_MAX_HEIGHT);
+            let width = start.width;
+            let height = start.height;
+            let left = start.left;
+            let top = start.top;
+            if (axis.includes('x')) {
+              width = Math.min(bounds.maxWidth - start.left, Math.max(bounds.minWidth, start.width + dx));
+              left = start.left;
+              if (kind === 'resize-left') {
+                width = Math.min(right - bounds.gap, Math.max(bounds.minWidth, start.width - dx));
+                left = right - width;
+              }
+            }
+            if (axis.includes('y')) {
+              height = Math.min(maxHeight, Math.max(bounds.minHeight, start.height + dy));
+              top = start.top;
+              if (kind === 'resize-top') {
+                height = Math.min(bottom - bounds.gap, maxHeight, Math.max(bounds.minHeight, start.height - dy));
+                top = bottom - height;
+              }
+            }
+            next = clampDockRect({ left, top, width, height });
+          }
+          setRect(next);
+        };
+        const finish = () => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', finish);
+          window.removeEventListener('pointercancel', finish);
+          window.removeEventListener('blur', finish);
+          document.removeEventListener('mouseup', finish);
+          document.removeEventListener('mousemove', move);
+          document.removeEventListener('pointermove', move);
+          if (interactionRef.current?.finish !== finish) return;
+          interactionRef.current = null;
+          try { target.releasePointerCapture?.(pointerId); } catch (error) {}
+          setInteraction('');
+          if (moved) writeDockRect(next);
+          laneRef.current.refresh?.();
+        };
+        interactionRef.current = { finish };
+        try { target.setPointerCapture?.(pointerId); } catch (error) {}
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', finish);
+        window.addEventListener('pointercancel', finish);
+        window.addEventListener('blur', finish);
+        document.addEventListener('mouseup', finish);
+        if (pointerType === 'mouse') {
+          document.addEventListener('mousemove', move);
+          document.addEventListener('pointermove', move);
+        }
+        setInteraction(kind);
+      };
+      const onHeadPointerDown = event => beginInteraction(event, 'move');
+      const onResizePointerDown = (event, side) => {
+        const kind = side === 'corner' ? 'resize-corner' : `resize-${side}`;
+        const axis = side === 'corner' ? 'xy' : (side === 'left' || side === 'right' ? 'x' : 'y');
+        beginInteraction(event, kind, axis);
+      };
+      React.useEffect(() => {
+        if (!minimized) return undefined;
+        const host = hostRef.current;
+        if (!host) return undefined;
+        lane.attachMiniHost(host);
+        return () => lane.detachMiniHost(host);
+      }, [lane, minimized]);
+      React.useEffect(() => {
+        if (!minimized) return undefined;
+        lane.setMini(true);
+        if (!lane.getEntry()) {
+          const restored = readSession();
+          if (restored) {
+            lane.setEntry(restored);
+            lane.navigate(restored.url, restored.device);
+          }
+        }
+        const sync = () => setPage(lane.snapshot());
+        sync();
+        const unsubscribe = lane.subscribe(sync);
+        return () => { unsubscribe(); lane.setMini(false); };
+      }, [lane, minimized]);
+      if (!minimized) return null;
+      const idle = !page.address;
+      return h('div', {
+        className: 'bb-dock', role: 'region', 'aria-label': t('dockTitle'),
+        'data-interaction': interaction || undefined,
+        style: { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` },
+      },
+        h('div', {
+          className: 'bb-dock-body',
+        },
+          h('div', { className: 'bb-dock-host', ref: hostRef, 'data-hidden': idle ? 'true' : 'false' }),
+          idle ? h('div', { className: 'bb-dock-idle' }, t('dockIdle')) : null),
+        h('div', {
+          className: 'bb-dock-grab', title: t('dockMove'), 'aria-hidden': 'true',
+          onPointerDown: onHeadPointerDown,
+        }),
+        h('div', { className: 'bb-dock-resize', 'data-axis': 'top', title: t('dockResize'), onPointerDown: event => onResizePointerDown(event, 'top') }),
+        h('div', { className: 'bb-dock-resize', 'data-axis': 'left', title: t('dockResize'), onPointerDown: event => onResizePointerDown(event, 'left') }),
+        h('div', { className: 'bb-dock-resize', 'data-axis': 'right', title: t('dockResize'), onPointerDown: event => onResizePointerDown(event, 'right') }),
+        h('div', { className: 'bb-dock-resize', 'data-axis': 'bottom', title: t('dockResize'), onPointerDown: event => onResizePointerDown(event, 'bottom') }),
+        h('div', { className: 'bb-dock-resize', 'data-axis': 'corner', title: t('dockResize'), onPointerDown: event => onResizePointerDown(event, 'corner') },
+          h('span', { className: 'bb-dock-resize-glyph' }, h(ResizeGripIcon))));
+    }
+
+    let dockLocaleNotify = null;
     function apply(ctx) {
       ctx.effect(() => installStyles(), `${NS}:styles`);
       ctx.effect(() => ctx.locale.register(NS, DICTIONARY), `${NS}:dictionary`);
@@ -1095,19 +1434,25 @@ window.__ModuleLoader__.load({
           if (next === dictionaryLocale) return;
           dictionaryLocale = next;
           notify();
+          dockLocaleNotify?.();
         } catch (error) { console.warn('[dsh-bookmark-bar] locale sync failed', error); }
       };
       syncLocale();
       ctx.effect(() => ctx.locale.subscribe(syncLocale), `${NS}:locale-subscription`);
+      const dock = createDock(ctx);
+      dockLocaleNotify = dock.notifyLocale;
       ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
         name: 'sidebar.panellist', id: PANEL_ID, order: 6, locale: NS,
         label: () => t('panel'),
       }, BookmarkPanelIcon)), `${NS}:sidebar-entry`);
       ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main', key: PANEL_ID, locale: NS,
-      }, () => h(BookmarkBrowser, { ctx, onClose: () => { try { ctx.layout?.selectPanel(null); } catch (error) {} } }))), `${NS}:main-panel`);
+      }, () => h(BookmarkBrowser, { ctx, dock, onClose: () => { try { ctx.layout?.selectPanel(null); } catch (error) {} } }))), `${NS}:main-panel`);
+      ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+        name: 'shell.overlay', id: DOCK_ID, order: 100, locale: NS,
+      }, () => h(BookmarkDock, { dock, lane: browserLane() }))), `${NS}:workbench-dock`);
       // The lane outlives every panel mount; only the plugin itself retires it.
-      ctx.effect(() => () => disposeBrowserLane(), `${NS}:lane`);
+      ctx.effect(() => () => { dockLocaleNotify = null; disposeBrowserLane(); }, `${NS}:lane`);
     }
 
     return { apply, inject: ['slots', 'locale', 'layout'] };
