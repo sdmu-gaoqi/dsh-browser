@@ -1350,9 +1350,14 @@ window.__ModuleLoader__.load({
         event.preventDefault();
         event.stopPropagation();
         const rect = card.getBoundingClientRect();
-        const parent = card.parentElement;
-        const parentWidth = parent ? parent.getBoundingClientRect().width : rect.width;
-        const maxWidth = Math.max(DOCK_MIN_SIZE, parentWidth);
+        let container = card.parentElement;
+        let availableWidth = rect.width;
+        while (container && container !== document.body) {
+          const width = container.getBoundingClientRect().width;
+          if (width > 0) { availableWidth = width; break; }
+          container = container.parentElement;
+        }
+        const maxWidth = Math.max(DOCK_MIN_SIZE, availableWidth);
         const maxHeight = Math.max(DOCK_MIN_SIZE, Math.min(window.innerHeight - 120, DOCK_MAX_HEIGHT));
         const start = { width: rect.width, height: rect.height };
         const startX = event.clientX;
