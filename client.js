@@ -403,6 +403,22 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M10.5 5.5 5.5 10.5' }),
         h('path', { d: 'M10.5 8.5 8.5 10.5' }),
         h('path', { d: 'M10.5 2.5 2.5 10.5' }));
+    function ZoomControls({ page, lane, className }) {
+      return h('div', { className: className ? `bb-zoom ${className}` : 'bb-zoom', role: 'group', 'aria-label': t('zoom') },
+        h('button', {
+          type: 'button', className: 'bb-zoom__btn', title: t('zoomOut'), 'aria-label': t('zoomOut'),
+          disabled: page.zoom <= ZOOM_LEVELS[0] + 0.001, onClick: () => lane.zoomOut(),
+        }, h(MinusIcon, { size: 12 })),
+        h('span', { className: 'bb-zoom__value', 'aria-live': 'polite' }, `${Math.round(page.zoom * 100)}%`),
+        h('button', {
+          type: 'button', className: 'bb-zoom__btn', title: t('zoomIn'), 'aria-label': t('zoomIn'),
+          disabled: page.zoom >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1] - 0.001, onClick: () => lane.zoomIn(),
+        }, h(PlusIcon, { size: 12 })),
+        h('button', {
+          type: 'button', className: 'bb-zoom__reset', title: t('zoomReset'), 'aria-label': t('zoomReset'),
+          disabled: Math.abs(page.zoom - 1) < 0.001, onClick: () => lane.resetZoom(),
+        }, t('zoomReset')));
+    }
 
     // ---------- styles ----------
     const CSS = `
@@ -502,7 +518,9 @@ window.__ModuleLoader__.load({
 .bb-dock-plus:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#4176e6);outline-offset:1px}
 .bb-dock-resize{position:absolute;z-index:2;pointer-events:auto;touch-action:none}
 .bb-dock-resize[data-axis=right]{top:32px;right:0;bottom:16px;width:5px;cursor:ew-resize}
+.bb-dock-resize[data-axis=left]{top:32px;left:0;bottom:16px;width:5px;cursor:ew-resize}
 .bb-dock-resize[data-axis=bottom]{left:0;right:16px;bottom:0;height:5px;cursor:ns-resize}
+.bb-dock-resize[data-axis=top]{left:0;right:0;top:0;height:5px;cursor:ns-resize}
 .bb-dock-resize[data-axis=corner]{right:0;bottom:0;width:16px;height:16px;display:flex;align-items:flex-end;justify-content:flex-end;padding:0 2px 2px 0;box-sizing:border-box;cursor:nwse-resize;color:var(--dsw-alias-label-tertiary,#8b94a3)}
 .bb-dock-resize[data-axis=corner]:hover{color:var(--dsw-alias-label-primary,#e8e9ea)}
 .bb-dock-resize-glyph{display:block;pointer-events:none}
@@ -511,14 +529,20 @@ window.__ModuleLoader__.load({
 .bb-dock[data-tiny=true]{padding:0;border:0;gap:0}
 .bb-dock[data-tiny=true] .bb-dock-body{border-radius:6px}
 .bb-dock[data-tiny=true] .bb-dock-resize[data-axis=right]{top:24px;bottom:12px;width:4px}
+.bb-dock[data-tiny=true] .bb-dock-resize[data-axis=left]{top:24px;bottom:12px;width:4px}
 .bb-dock[data-tiny=true] .bb-dock-resize[data-axis=bottom]{left:0;right:12px;height:4px}
+.bb-dock[data-tiny=true] .bb-dock-resize[data-axis=top]{right:0;height:4px}
 .bb-dock[data-tiny=true] .bb-dock-resize[data-axis=corner]{width:12px;height:12px}
 .bb-dock[data-short=true]{padding:0;border:0;gap:0;background:transparent}
 .bb-dock[data-short=true] .bb-dock-head{height:100%}
 .bb-dock[data-short=true] .bb-dock-head--end{justify-content:flex-end}
 .bb-dock[data-short=true] .bb-dock-resize[data-axis=right]{top:0;bottom:10px;width:4px}
+.bb-dock[data-short=true] .bb-dock-resize[data-axis=left]{top:0;bottom:10px;width:4px}
 .bb-dock[data-short=true] .bb-dock-resize[data-axis=bottom]{right:10px}
+.bb-dock[data-short=true] .bb-dock-resize[data-axis=top]{right:0;height:4px}
 .bb-dock[data-short=true] .bb-dock-resize[data-axis=corner]{width:10px;height:10px}
+.bb-dock[data-dock-compact=true] .bb-zoom--dock .bb-zoom__reset{display:none}
+.bb-dock[data-dock-compact=true] .bb-zoom--dock .bb-zoom__value{min-width:30px}
 @media (prefers-reduced-motion:reduce){.bb-loadbar{animation:none;width:100%;opacity:.6}}
 `;
     function installStyles() {
@@ -856,6 +880,14 @@ window.__ModuleLoader__.load({
         node.addEventListener('did-navigate', () => syncNav(node));
         node.addEventListener('did-navigate-in-page', event => { if (event.isMainFrame !== false) syncNav(node); });
         node.addEventListener('page-title-updated', () => syncNav(node));
+        node.addEventListener('before-input-event', event => {
+          if (element !== node) return;
+          const input = event.input;
+          if (!input || input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return;
+          if (input.key === '+' || input.key === '=') { event.preventDefault(); lane.zoomIn(); }
+          else if (input.key === '-' || input.key === '_') { event.preventDefault(); lane.zoomOut(); }
+          else if (input.key === '0') { event.preventDefault(); lane.resetZoom(); }
+        });
         node.addEventListener('did-start-loading', () => { if (element === node) setState({ loading: true, error: '' }); });
         node.addEventListener('did-stop-loading', () => {
           if (element !== node) return;
@@ -1191,20 +1223,7 @@ window.__ModuleLoader__.load({
             onKeyDown: submitAddress,
           }),
           page.title ? h('span', { className: 'bb-nav-title', title: page.title }, page.title) : null,
-          h('div', { className: 'bb-zoom', role: 'group', 'aria-label': t('zoom') },
-            h('button', {
-              type: 'button', className: 'bb-zoom__btn', title: t('zoomOut'), 'aria-label': t('zoomOut'),
-              disabled: page.zoom <= ZOOM_LEVELS[0] + 0.001, onClick: () => lane.zoomOut(),
-            }, h(MinusIcon, { size: 12 })),
-            h('span', { className: 'bb-zoom__value', 'aria-live': 'polite' }, `${Math.round(page.zoom * 100)}%`),
-            h('button', {
-              type: 'button', className: 'bb-zoom__btn', title: t('zoomIn'), 'aria-label': t('zoomIn'),
-              disabled: page.zoom >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1] - 0.001, onClick: () => lane.zoomIn(),
-            }, h(PlusIcon, { size: 12 })),
-            h('button', {
-              type: 'button', className: 'bb-zoom__reset', title: t('zoomReset'), 'aria-label': t('zoomReset'),
-              disabled: Math.abs(page.zoom - 1) < 0.001, onClick: () => lane.resetZoom(),
-            }, t('zoomReset'))),
+          h(ZoomControls, { page, lane }),
           h('button', {
             type: 'button', className: 'bb-devchip', title: t('switchDevice'),
             'aria-label': t('switchDevice'), 'aria-pressed': opened.device === 'mobile',
@@ -1335,13 +1354,17 @@ window.__ModuleLoader__.load({
         if (!raw) return null;
         const value = JSON.parse(raw);
         if (!value || !Number.isFinite(value.width) || !Number.isFinite(value.height)) return null;
-        return { width: Math.max(DOCK_MIN_SIZE, Math.round(value.width)), height: Math.max(DOCK_MIN_SIZE, Math.round(value.height)) };
+        return {
+          width: Math.max(DOCK_MIN_SIZE, Math.round(value.width)),
+          height: Math.max(DOCK_MIN_SIZE, Math.round(value.height)),
+          offsetX: Number.isFinite(value.offsetX) ? Math.max(0, Math.round(value.offsetX)) : 0,
+        };
       } catch (error) { return null; }
     }
     function writeDockSize(size) {
       try {
         if (!size) window.localStorage?.removeItem(DOCK_SIZE_KEY);
-        else window.localStorage?.setItem(DOCK_SIZE_KEY, JSON.stringify({ width: Math.round(size.width), height: Math.round(size.height) }));
+        else window.localStorage?.setItem(DOCK_SIZE_KEY, JSON.stringify({ width: Math.round(size.width), height: Math.round(size.height), offsetX: Math.round(size.offsetX || 0) }));
       } catch (error) {}
     }
     function BookmarkDock({ ctx, dock, lane, wide }) {
@@ -1393,6 +1416,20 @@ window.__ModuleLoader__.load({
         const active = resizeRef.current;
         if (active) active.finish();
       }, []);
+      React.useEffect(() => {
+        if (!minimized || collapsed || !wide) return undefined;
+        const onKeyDown = event => {
+          if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+          const active = document.activeElement;
+          const card = cardRef.current;
+          if (!card?.contains(active) && !active?.classList?.contains('bb-webview')) return;
+          if (event.key === '+' || event.key === '=') { event.preventDefault(); lane.zoomIn(); }
+          else if (event.key === '-' || event.key === '_') { event.preventDefault(); lane.zoomOut(); }
+          else if (event.key === '0') { event.preventDefault(); lane.resetZoom(); }
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+      }, [lane, minimized, collapsed, wide]);
       const resetCompactSize = () => {
         const current = sizeRef.current;
         if (!current) return;
@@ -1418,13 +1455,15 @@ window.__ModuleLoader__.load({
         }
         const maxWidth = Math.max(DOCK_MIN_SIZE, availableWidth);
         const maxHeight = Math.max(DOCK_MIN_SIZE, Math.min(window.innerHeight - 120, DOCK_MAX_HEIGHT));
-        const start = { width: rect.width, height: rect.height };
+        const start = { width: rect.width, height: rect.height, offsetX: sizeRef.current?.offsetX || 0 };
         const startX = event.clientX;
         const startY = event.clientY;
         const pointerId = event.pointerId;
         const pointerType = event.pointerType || 'mouse';
+        const horizontal = axis.includes('left') ? -1 : axis.includes('right') ? 1 : 0;
+        const vertical = axis.includes('top') ? -1 : axis.includes('bottom') ? 1 : 0;
         let moved = false;
-        let next = { width: Math.round(start.width), height: Math.round(start.height) };
+        let next = { width: Math.round(start.width), height: Math.round(start.height), offsetX: Math.round(start.offsetX) };
         const target = event.currentTarget;
         const move = moveEvent => {
           if (moveEvent.pointerId !== undefined && pointerId !== undefined && moveEvent.pointerId !== pointerId) return;
@@ -1435,9 +1474,21 @@ window.__ModuleLoader__.load({
           moved = true;
           let width = start.width;
           let height = start.height;
-          if (axis.includes('x')) width = Math.min(maxWidth, Math.max(DOCK_MIN_SIZE, start.width + dx));
-          if (axis.includes('y')) height = Math.min(maxHeight, Math.max(DOCK_MIN_SIZE, start.height + dy));
-          next = { width: Math.round(width), height: Math.round(height) };
+          let offsetX = start.offsetX;
+          if (horizontal === 1) width = Math.min(maxWidth - offsetX, Math.max(DOCK_MIN_SIZE, start.width + dx));
+          else if (horizontal === -1) {
+            const right = start.offsetX + start.width;
+            width = Math.min(right, Math.max(DOCK_MIN_SIZE, start.width - dx));
+            offsetX = right - width;
+          }
+          if (vertical === 1) height = Math.min(maxHeight, Math.max(DOCK_MIN_SIZE, start.height + dy));
+          else if (vertical === -1) height = Math.min(maxHeight, Math.max(DOCK_MIN_SIZE, start.height - dy));
+          const roundedWidth = Math.round(width);
+          next = {
+            width: roundedWidth,
+            height: Math.round(height),
+            offsetX: horizontal === -1 ? Math.round(start.offsetX + start.width - roundedWidth) : Math.round(offsetX),
+          };
           sizeRef.current = next;
           setSize(next);
         };
@@ -1493,18 +1544,28 @@ window.__ModuleLoader__.load({
               },
             }, h(PlusIcon, { size: 16 }))));
       }
-      const sizeStyle = size ? { width: `${size.width}px`, height: `${size.height}px` } : undefined;
+      const offsetX = size?.offsetX || 0;
+      const sizeStyle = size ? {
+        width: `${size.width}px`, height: `${size.height}px`,
+        marginLeft: offsetX ? `${offsetX}px` : undefined,
+        maxWidth: offsetX ? `calc(100% - ${offsetX}px)` : undefined,
+      } : undefined;
       const showTitle = !size || size.width >= 120;
+      const showDockZoom = !size || size.width >= 200;
+      const compactDockZoom = !!size && size.width < 240;
       const resizeHandles = [
-        h('div', { key: 'right', className: 'bb-dock-resize', 'data-axis': 'right', title: t('dockResize'), onPointerDown: event => beginResize(event, 'x') }),
-        h('div', { key: 'bottom', className: 'bb-dock-resize', 'data-axis': 'bottom', title: t('dockResize'), onPointerDown: event => beginResize(event, 'y') }),
-        h('div', { key: 'corner', className: 'bb-dock-resize', 'data-axis': 'corner', title: t('dockResize'), onPointerDown: event => beginResize(event, 'xy') },
+        h('div', { key: 'top', className: 'bb-dock-resize', 'data-axis': 'top', title: t('dockResize'), onPointerDown: event => beginResize(event, 'top') }),
+        h('div', { key: 'left', className: 'bb-dock-resize', 'data-axis': 'left', title: t('dockResize'), onPointerDown: event => beginResize(event, 'left') }),
+        h('div', { key: 'right', className: 'bb-dock-resize', 'data-axis': 'right', title: t('dockResize'), onPointerDown: event => beginResize(event, 'right') }),
+        h('div', { key: 'bottom', className: 'bb-dock-resize', 'data-axis': 'bottom', title: t('dockResize'), onPointerDown: event => beginResize(event, 'bottom') }),
+        h('div', { key: 'corner', className: 'bb-dock-resize', 'data-axis': 'corner', title: t('dockResize'), onPointerDown: event => beginResize(event, 'bottom-right') },
           h('span', { className: 'bb-dock-resize-glyph' }, h(ResizeGripIcon))),
       ];
       const idle = !page.address;
       return h('section', {
         ref: cardRef, className: 'bb-dock', 'data-resizing': resizing ? 'true' : undefined,
         'data-narrow': narrow ? 'true' : undefined, 'data-tiny': tiny ? 'true' : undefined, 'data-short': short ? 'true' : undefined,
+        'data-dock-compact': compactDockZoom ? 'true' : undefined,
         'aria-label': t('dockTitle'), style: sizeStyle,
       },
         h('div', { className: showTitle ? 'bb-dock-head' : 'bb-dock-head bb-dock-head--end' },
@@ -1512,6 +1573,7 @@ window.__ModuleLoader__.load({
             h('span', { className: 'bb-dock-mark' }, h(BookmarkIcon, { size: 14 })),
             h('span', { className: 'bb-dock-name' }, t('dockTitle')),
             page.title ? h('span', { className: 'bb-dock-page', title: page.title }, page.title) : null) : null,
+          showTitle && showDockZoom ? h(ZoomControls, { page, lane, className: 'bb-zoom--dock' }) : null,
           h('button', {
             type: 'button', className: 'bb-dock-toggle', title: t('collapse'), 'aria-label': t('collapse'),
             onClick: () => dock.collapse(),
