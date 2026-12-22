@@ -39,6 +39,7 @@ window.__ModuleLoader__.load({
     const DOCK_MIN_SIZE = 24;
     const DOCK_COMPACT_THRESHOLD = 72;
     const DOCK_MAX_HEIGHT = 720;
+    const ZOOM_LEVELS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
 
     const DESKTOP_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
     const MOBILE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
@@ -65,6 +66,10 @@ window.__ModuleLoader__.load({
         desktop: '桌面',
         mobile: '移动',
         switchDevice: '切换桌面/移动 UA',
+        zoom: '页面缩放',
+        zoomIn: '放大',
+        zoomOut: '缩小',
+        zoomReset: '重置',
         addressPlaceholder: '输入网址后回车',
         namePlaceholder: '站点名称',
         urlPlaceholder: 'https://example.com',
@@ -110,6 +115,10 @@ window.__ModuleLoader__.load({
         desktop: 'Desktop',
         mobile: 'Mobile',
         switchDevice: 'Switch desktop/mobile UA',
+        zoom: 'Page zoom',
+        zoomIn: 'Zoom in',
+        zoomOut: 'Zoom out',
+        zoomReset: 'Reset',
         addressPlaceholder: 'Type a URL and press Enter',
         namePlaceholder: 'Site name',
         urlPlaceholder: 'https://example.com',
@@ -421,6 +430,14 @@ window.__ModuleLoader__.load({
 .bb-devchip{flex:none;display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.35));border-radius:999px;background:var(--dsw-alias-bg-layer-2,#23262d);color:var(--dsw-alias-label-secondary,#a8adb5);font:inherit;font-size:11px;cursor:pointer;line-height:1;white-space:nowrap}
 .bb-devchip:hover{color:var(--dsw-alias-label-primary,#e8e9ea);border-color:var(--dsw-alias-state-business-primary,#4176e6)}
 .bb-devchip:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4176e6);outline-offset:1px}
+.bb-zoom{flex:none;display:inline-flex;align-items:center;height:24px;border:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.35));border-radius:999px;background:var(--dsw-alias-bg-layer-2,#23262d);color:var(--dsw-alias-label-secondary,#a8adb5);overflow:hidden}
+.bb-zoom__btn,.bb-zoom__reset{display:inline-flex;align-items:center;justify-content:center;height:100%;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;line-height:1}
+.bb-zoom__btn{width:24px;padding:0}
+.bb-zoom__value{min-width:38px;text-align:center;font-size:11px;line-height:1;font-variant-numeric:tabular-nums}
+.bb-zoom__reset{padding:0 8px;border-left:.5px solid var(--dsw-alias-border-l3,rgba(128,128,128,.2));font-size:11px;white-space:nowrap}
+.bb-zoom__btn:hover:not(:disabled),.bb-zoom__reset:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.16));color:var(--dsw-alias-label-primary,#e8e9ea)}
+.bb-zoom__btn:disabled,.bb-zoom__reset:disabled{opacity:.35;cursor:default}
+.bb-zoom__btn:focus-visible,.bb-zoom__reset:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4176e6);outline-offset:-2px}
 .bb-stage{flex:1;min-height:0;position:relative;background:var(--dsw-alias-bg-base,#111318);overflow:hidden}
 .bb-webview-host{position:absolute;inset:0;display:flex}
 .bb-webview-host[data-hidden=true]{display:none}
@@ -620,7 +637,7 @@ window.__ModuleLoader__.load({
     }
 
     function createLane() {
-      const state = { address: '', title: '', loading: false, canBack: false, canForward: false, error: '' };
+      const state = { address: '', title: '', loading: false, canBack: false, canForward: false, error: '', zoom: 1 };
       const listeners = new Set();
       let container = null;
       let mainHost = null;
@@ -728,9 +745,14 @@ window.__ModuleLoader__.load({
       const currentUrl = () => {
         try { return element?.getURL?.() || ''; } catch (error) { return ''; }
       };
+      const applyZoom = node => {
+        if (!node || element !== node) return;
+        try { node.setZoomFactor?.(state.zoom); } catch (error) { console.warn('[dsh-bookmark-bar] zoom failed', error); }
+      };
       function syncNav(node) {
         if (!node || element !== node) return;
         try {
+          applyZoom(node);
           const address = node.getURL?.() || '';
           const title = node.getTitle?.() || '';
           if (address && !/^about:/.test(address)) {
@@ -816,6 +838,7 @@ window.__ModuleLoader__.load({
           if (element !== node) return;
           if (readyTimer) { clearTimeout(readyTimer); readyTimer = null; }
           ready = true;
+          applyZoom(node);
           // Only the very first document starts the guest history: clearing it
           // on every dom-ready is what made Back/Forward appear dead.
           if (firstDocument) {
@@ -915,6 +938,22 @@ window.__ModuleLoader__.load({
         },
         goBack() { try { element?.goBack?.(); } catch (error) {} },
         goForward() { try { element?.goForward?.(); } catch (error) {} },
+        setZoom(next) {
+          if (!Number.isFinite(next)) return;
+          const zoom = Math.min(ZOOM_LEVELS[ZOOM_LEVELS.length - 1], Math.max(ZOOM_LEVELS[0], next));
+          if (zoom === state.zoom) return;
+          setState({ zoom });
+          applyZoom(element);
+        },
+        zoomIn() {
+          const next = ZOOM_LEVELS.find(level => level > state.zoom + 0.001);
+          if (next !== undefined) lane.setZoom(next);
+        },
+        zoomOut() {
+          const prev = ZOOM_LEVELS.slice().reverse().find(level => level < state.zoom - 0.001);
+          if (prev !== undefined) lane.setZoom(prev);
+        },
+        resetZoom() { lane.setZoom(1); },
         reload() {
           if (ready) { try { element?.reload?.(); } catch (error) {} return; }
           lane.retry();
@@ -933,7 +972,7 @@ window.__ModuleLoader__.load({
           entry = null;
           pending = null;
           desiredDevice = 'desktop';
-          setState({ address: '', title: '', loading: false, canBack: false, canForward: false, error: '' });
+          setState({ address: '', title: '', loading: false, canBack: false, canForward: false, error: '', zoom: 1 });
           // An explicit close is the one idempotent way to hand the guest back:
           // a panel switch only hides it, this really releases the lease.
           if (element) destroyGuest();
@@ -1007,7 +1046,7 @@ window.__ModuleLoader__.load({
         const start = lane.getEntry() || restored;
         return {
           address: start?.url || '', title: start?.name || '', loading: false,
-          canBack: live.canBack, canForward: live.canForward, error: live.error,
+          canBack: live.canBack, canForward: live.canForward, error: live.error, zoom: live.zoom,
         };
       });
       const [draft, setDraft] = React.useState(() => lane.snapshot().address || (lane.getEntry() || restored)?.url || '');
@@ -1056,7 +1095,7 @@ window.__ModuleLoader__.load({
         setOpened(null);
         writeSession(null);
         lane.setEntry(null);
-        setPage({ address: '', title: '', loading: false, canBack: false, canForward: false, error: '' });
+        setPage({ address: '', title: '', loading: false, canBack: false, canForward: false, error: '', zoom: 1 });
         lane.close();
       };
       const toggleDevice = () => {
@@ -1095,10 +1134,16 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if (minimized) return undefined;
         const onKeyDown = event => {
-          if (event.key !== 'Escape') return;
-          if (dialog) { setDialog(false); return; }
-          if (opened) { closePage(); return; }
-          onClose();
+          if (event.key === 'Escape') {
+            if (dialog) { setDialog(false); return; }
+            if (opened) { closePage(); return; }
+            onClose();
+            return;
+          }
+          if (dialog || !opened || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+          if (event.key === '+' || event.key === '=') { event.preventDefault(); lane.zoomIn(); }
+          else if (event.key === '-' || event.key === '_') { event.preventDefault(); lane.zoomOut(); }
+          else if (event.key === '0') { event.preventDefault(); lane.resetZoom(); }
         };
         document.addEventListener('keydown', onKeyDown);
         return () => document.removeEventListener('keydown', onKeyDown);
@@ -1146,6 +1191,20 @@ window.__ModuleLoader__.load({
             onKeyDown: submitAddress,
           }),
           page.title ? h('span', { className: 'bb-nav-title', title: page.title }, page.title) : null,
+          h('div', { className: 'bb-zoom', role: 'group', 'aria-label': t('zoom') },
+            h('button', {
+              type: 'button', className: 'bb-zoom__btn', title: t('zoomOut'), 'aria-label': t('zoomOut'),
+              disabled: page.zoom <= ZOOM_LEVELS[0] + 0.001, onClick: () => lane.zoomOut(),
+            }, h(MinusIcon, { size: 12 })),
+            h('span', { className: 'bb-zoom__value', 'aria-live': 'polite' }, `${Math.round(page.zoom * 100)}%`),
+            h('button', {
+              type: 'button', className: 'bb-zoom__btn', title: t('zoomIn'), 'aria-label': t('zoomIn'),
+              disabled: page.zoom >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1] - 0.001, onClick: () => lane.zoomIn(),
+            }, h(PlusIcon, { size: 12 })),
+            h('button', {
+              type: 'button', className: 'bb-zoom__reset', title: t('zoomReset'), 'aria-label': t('zoomReset'),
+              disabled: Math.abs(page.zoom - 1) < 0.001, onClick: () => lane.resetZoom(),
+            }, t('zoomReset'))),
           h('button', {
             type: 'button', className: 'bb-devchip', title: t('switchDevice'),
             'aria-label': t('switchDevice'), 'aria-pressed': opened.device === 'mobile',
