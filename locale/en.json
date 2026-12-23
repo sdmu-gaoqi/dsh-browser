@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Bookmark bar",
-    "description": "A Bookmarks entry in the left sidebar: one compact bookmark strip on top and a large inline browser below, using a real Electron webview from the same guest bridge as DSH's built-in browser. Every bookmark keeps its own desktop or mobile user agent, switchable from the toolbar; the panel can minimize into a resizable bookmark card at the bottom of the left sidebar (up to the sidebar width, down to the \"-\" button size), whose top-right \"-\" button collapses it into a full-width row with Bookmarks on the left and a \"+\" button on the right, and \"+\" activates it again, while clicking Bookmarks in the sidebar restores the full panel, with back/forward/reload, an address bar, and an in-page context menu.",
+    "description": "A Bookmarks entry in the left sidebar: one compact bookmark strip on top and a large inline browser below, using a real Electron webview from the same guest bridge as DSH's built-in browser. Every bookmark keeps its own desktop or mobile user agent, switchable from the toolbar; the panel can minimize into a resizable bookmark card at the bottom of the left sidebar (up to the sidebar width, down to the \"-\" button size), whose top-right \"-\" button collapses it into a full-width row with Bookmarks on the left and a \"+\" button on the right, and \"+\" activates it again, while clicking Bookmarks in the sidebar restores the full panel, with back/forward/reload, an address bar, and an in-page context menu. The Shortcuts tab in Settings lets you customize shortcuts for zoom out, zoom in, reset and collapse.",
     "detail": "docs/DETAIL.md"
   }
 }

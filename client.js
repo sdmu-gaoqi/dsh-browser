@@ -40,6 +40,14 @@ window.__ModuleLoader__.load({
     const DOCK_COMPACT_THRESHOLD = 72;
     const DOCK_MAX_HEIGHT = 720;
     const ZOOM_LEVELS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
+    const SHORTCUTS_KEY = 'dsh-bookmark-bar:shortcuts';
+    const SHORTCUT_ACTIONS = ['zoomOut', 'zoomIn', 'zoomReset', 'collapse'];
+    const DEFAULT_SHORTCUTS = {
+      zoomOut: { code: 'Minus', mod: true, alt: false, shift: false },
+      zoomIn: { code: 'Equal', mod: true, alt: false, shift: false },
+      zoomReset: { code: 'Digit0', mod: true, alt: false, shift: false },
+      collapse: { code: 'KeyB', mod: true, alt: false, shift: true },
+    };
 
     const DESKTOP_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
     const MOBILE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
@@ -50,7 +58,22 @@ window.__ModuleLoader__.load({
         idleTitle: '从上方挑一个书签',
         idleHint: '点书签会在这个面板里打开网页；每个书签可以单独选桌面或移动端 UA。',
         open: '打开',
-        manage: '管理书签',
+        settings: '设置',
+        bookmarksTab: '书签',
+        shortcutsTab: '快捷键',
+        shortcutEntry: '快捷键设置',
+        shortcutsIntro: '点击右侧的组合键即可重新录制。',
+        shortcutsHint: '至少包含 Ctrl、⌘ 或 Alt 中的一个修饰键（Ctrl 与 ⌘ 视为同一主修饰键），Shift 可搭配使用；录制时按 Esc 取消。',
+        shortcutRecording: '请按下组合键…',
+        shortcutRecordingFor: '正在设置「{action}」的快捷键，按下新的组合键，按 Esc 取消。',
+        shortcutNeedsModifier: '快捷键至少需要包含 Ctrl、⌘ 或 Alt。',
+        shortcutConflict: '该组合键已用于「{action}」，请换一个。',
+        shortcutEdit: '修改「{label}」的快捷键，当前为 {shortcut}',
+        zoomOutDesc: '缩小内嵌网页',
+        zoomInDesc: '放大内嵌网页',
+        zoomResetDesc: '将网页缩放恢复为 100%',
+        collapseDesc: '将书签窗口收起为侧边栏一行',
+        withShortcut: '{label}（{shortcut}）',
         minimize: '缩小到工作台',
         dockTitle: '书签导航',
         dockIdle: '还没有打开网页，点击左侧「书签导航」返回完整面板。',
@@ -80,6 +103,7 @@ window.__ModuleLoader__.load({
         delete: '删除',
         resetDefaults: '恢复默认',
         applyClose: '应用并关闭',
+        close: '关闭',
         emptyBookmarks: '还没有书签，在下面添加一个。',
         emptyHint: '标签只用来给书签上色，不改动分组顺序。',
         requiredName: '请填写名称',
@@ -99,7 +123,22 @@ window.__ModuleLoader__.load({
         idleTitle: 'Pick a bookmark above',
         idleHint: 'A bookmark opens in this panel. Each one keeps its own desktop or mobile user agent.',
         open: 'Open',
-        manage: 'Manage bookmarks',
+        settings: 'Settings',
+        bookmarksTab: 'Bookmarks',
+        shortcutsTab: 'Shortcuts',
+        shortcutEntry: 'Keyboard shortcuts',
+        shortcutsIntro: 'Click a shortcut on the right to record a new one.',
+        shortcutsHint: 'Use Ctrl, ⌘ or Alt as the main modifier (Ctrl and ⌘ are treated as the same primary modifier), optionally with Shift. Press Esc while recording to cancel.',
+        shortcutRecording: 'Press keys…',
+        shortcutRecordingFor: 'Recording “{action}”. Press the new key combination, or Esc to cancel.',
+        shortcutNeedsModifier: 'A shortcut needs Ctrl, ⌘ or Alt.',
+        shortcutConflict: 'That shortcut is already used by “{action}”. Try another.',
+        shortcutEdit: 'Change the shortcut for {label}. Current shortcut: {shortcut}',
+        zoomOutDesc: 'Make the embedded page smaller',
+        zoomInDesc: 'Make the embedded page larger',
+        zoomResetDesc: 'Return the page zoom to 100%',
+        collapseDesc: 'Collapse the bookmark window into a single sidebar row',
+        withShortcut: '{label} ({shortcut})',
         minimize: 'Minimize to workbench',
         dockTitle: 'Bookmarks',
         dockIdle: 'No page is open yet. Click Bookmarks in the sidebar to reopen the full panel.',
@@ -129,6 +168,7 @@ window.__ModuleLoader__.load({
         delete: 'Delete',
         resetDefaults: 'Restore defaults',
         applyClose: 'Apply and close',
+        close: 'Close',
         emptyBookmarks: 'No bookmarks yet. Add one below.',
         emptyHint: 'Tags only tint the glyph; they no longer group the strip.',
         requiredName: 'Enter a name',
@@ -153,6 +193,145 @@ window.__ModuleLoader__.load({
       if (boundTranslate) template = boundTranslate(key);
       else template = (DICTIONARY[dictionaryLocale] || DICTIONARY.en)[key] ?? DICTIONARY.en[key] ?? key;
       return String(template ?? key).replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ''));
+    };
+
+    const MODIFIER_CODES = new Set([
+      'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight',
+      'OSLeft', 'OSRight', 'CapsLock', 'NumLock', 'ScrollLock', 'Fn', 'FnLock',
+    ]);
+    const KEY_LABELS = {
+      Minus: '-', Equal: '+', BracketLeft: '[', BracketRight: ']', Backslash: '\\',
+      Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backquote: '`',
+      Space: 'Space', Enter: 'Enter', Tab: 'Tab', Backspace: 'Backspace', Delete: 'Delete', Insert: 'Insert',
+      Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown',
+      ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+      NumpadAdd: 'Num +', NumpadSubtract: 'Num -', NumpadMultiply: 'Num *', NumpadDivide: 'Num /', NumpadDecimal: 'Num .',
+      NumpadEnter: 'Num Enter', NumpadEqual: 'Num =',
+    };
+    const isMacPlatform = () => {
+      try { return /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || ''); }
+      catch (error) { return false; }
+    };
+    const cloneShortcuts = source => {
+      const result = {};
+      for (const action of SHORTCUT_ACTIONS) result[action] = { ...(source?.[action] || DEFAULT_SHORTCUTS[action]) };
+      return result;
+    };
+    const KEY_ALIASES = { NumpadAdd: 'Equal', NumpadSubtract: 'Minus', Numpad0: 'Digit0' };
+    const normalizeShortcut = value => {
+      if (!value || typeof value !== 'object' || typeof value.code !== 'string' || !value.code) return null;
+      if (MODIFIER_CODES.has(value.code) || value.code === 'Escape') return null;
+      const code = KEY_ALIASES[value.code] || value.code;
+      const mod = value.mod === true;
+      const alt = value.alt === true;
+      if (!mod && !alt) return null;
+      return {
+        code,
+        mod,
+        alt,
+        shift: (code === 'Equal' || code === 'Minus') && mod && !alt ? false : value.shift === true,
+      };
+    };
+    const sameShortcut = (one, other) => !!one && !!other
+      && one.code === other.code && one.mod === other.mod && one.alt === other.alt && one.shift === other.shift;
+    const shortcutFromKeyboard = event => {
+      if (!event || MODIFIER_CODES.has(event.code)) return null;
+      const candidate = normalizeShortcut({
+        code: event.code,
+        mod: !!(event.ctrlKey || event.metaKey),
+        alt: !!event.altKey,
+        shift: !!event.shiftKey,
+      });
+      return candidate;
+    };
+    const shortcutFromInput = input => {
+      if (!input || input.type !== 'keyDown' || !input.code) return null;
+      return normalizeShortcut({
+        code: input.code,
+        mod: !!(input.control || input.meta),
+        alt: !!input.alt,
+        shift: !!input.shift,
+      });
+    };
+    const shortcutFor = (shortcuts, candidate) => {
+      if (!candidate) return '';
+      return SHORTCUT_ACTIONS.find(action => sameShortcut(shortcuts[action], candidate)) || '';
+    };
+    const keyLabel = code => {
+      if (KEY_LABELS[code]) return KEY_LABELS[code];
+      if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+      if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+      if (/^Numpad[0-9]$/.test(code)) return `Num ${code.slice(6)}`;
+      return code;
+    };
+    const formatShortcut = shortcut => {
+      if (!shortcut) return '';
+      const mac = isMacPlatform();
+      const parts = [];
+      if (shortcut.mod) parts.push(mac ? '⌘' : 'Ctrl');
+      if (shortcut.alt) parts.push(mac ? '⌥' : 'Alt');
+      if (shortcut.shift) parts.push(mac ? '⇧' : 'Shift');
+      parts.push(keyLabel(shortcut.code));
+      return parts.join(' + ');
+    };
+    const loadShortcuts = () => {
+      const loaded = cloneShortcuts(DEFAULT_SHORTCUTS);
+      try {
+        const raw = window.localStorage?.getItem(SHORTCUTS_KEY);
+        if (!raw) return loaded;
+        const stored = JSON.parse(raw);
+        if (!stored || typeof stored !== 'object') return loaded;
+        for (const action of SHORTCUT_ACTIONS) {
+          const normalized = normalizeShortcut(stored[action]);
+          if (normalized) loaded[action] = normalized;
+        }
+      } catch (error) { console.warn('[dsh-bookmark-bar] shortcut load failed', error); }
+      return loaded;
+    };
+    let shortcutsData = loadShortcuts();
+    const shortcutListeners = new Set();
+    const shortcutStore = {
+      subscribe(listener) { shortcutListeners.add(listener); return () => shortcutListeners.delete(listener); },
+      getSnapshot() { return shortcutsData; },
+      replace(next) {
+        const normalized = {};
+        for (const action of SHORTCUT_ACTIONS) normalized[action] = normalizeShortcut(next?.[action]) || { ...DEFAULT_SHORTCUTS[action] };
+        shortcutsData = normalized;
+        let saved = true;
+        try { window.localStorage?.setItem(SHORTCUTS_KEY, JSON.stringify(shortcutsData)); }
+        catch (error) { saved = false; console.warn('[dsh-bookmark-bar] shortcut persist failed', error); }
+        for (const listener of [...shortcutListeners]) { try { listener(); } catch (error) { console.error(error); } }
+        return saved;
+      },
+    };
+    function useShortcuts() { return React.useSyncExternalStore(shortcutStore.subscribe, shortcutStore.getSnapshot, shortcutStore.getSnapshot); }
+    const applyZoomShortcut = (lane, action) => {
+      if (action === 'zoomIn') lane.zoomIn();
+      else if (action === 'zoomOut') lane.zoomOut();
+      else if (action === 'zoomReset') lane.resetZoom();
+    };
+    const currentShortcuts = () => shortcutStore.getSnapshot();
+    const shortcutLabel = action => t(action);
+    const withShortcut = (action, shortcuts = currentShortcuts(), label = shortcutLabel(action)) => t('withShortcut', {
+      label,
+      shortcut: formatShortcut(shortcuts[action]),
+    });
+    const matchesShortcutEvent = (shortcuts, event) => {
+      if (!shortcuts || !event) return '';
+      const candidate = normalizeShortcut({
+        code: event.code,
+        mod: !!(event.ctrlKey || event.metaKey),
+        alt: !!event.altKey,
+        shift: !!event.shiftKey,
+      });
+      return shortcutFor(shortcuts, candidate);
+    };
+    const runShortcut = (lane, dock, action) => {
+      if (!action) return false;
+      if (action === 'collapse') return !!dock?.collapseShortcut?.();
+      if (!lane.getEntry?.()) return false;
+      applyZoomShortcut(lane, action);
+      return true;
     };
 
     const normalizeUrl = value => {
@@ -403,19 +582,22 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M10.5 5.5 5.5 10.5' }),
         h('path', { d: 'M10.5 8.5 8.5 10.5' }),
         h('path', { d: 'M10.5 2.5 2.5 10.5' }));
-    function ZoomControls({ page, lane, className }) {
+    function ZoomControls({ page, lane, className, shortcuts }) {
+      const zoomInTitle = withShortcut('zoomIn', shortcuts);
+      const zoomOutTitle = withShortcut('zoomOut', shortcuts);
+      const zoomResetTitle = withShortcut('zoomReset', shortcuts);
       return h('div', { className: className ? `bb-zoom ${className}` : 'bb-zoom', role: 'group', 'aria-label': t('zoom') },
         h('button', {
-          type: 'button', className: 'bb-zoom__btn', title: t('zoomOut'), 'aria-label': t('zoomOut'),
+          type: 'button', className: 'bb-zoom__btn', title: zoomOutTitle, 'aria-label': zoomOutTitle,
           disabled: page.zoom <= ZOOM_LEVELS[0] + 0.001, onClick: () => lane.zoomOut(),
         }, h(MinusIcon, { size: 12 })),
         h('span', { className: 'bb-zoom__value', 'aria-live': 'polite' }, `${Math.round(page.zoom * 100)}%`),
         h('button', {
-          type: 'button', className: 'bb-zoom__btn', title: t('zoomIn'), 'aria-label': t('zoomIn'),
+          type: 'button', className: 'bb-zoom__btn', title: zoomInTitle, 'aria-label': zoomInTitle,
           disabled: page.zoom >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1] - 0.001, onClick: () => lane.zoomIn(),
         }, h(PlusIcon, { size: 12 })),
         h('button', {
-          type: 'button', className: 'bb-zoom__reset', title: t('zoomReset'), 'aria-label': t('zoomReset'),
+          type: 'button', className: 'bb-zoom__reset', title: zoomResetTitle, 'aria-label': zoomResetTitle,
           disabled: Math.abs(page.zoom - 1) < 0.001, onClick: () => lane.resetZoom(),
         }, t('zoomReset')));
     }
@@ -481,7 +663,30 @@ window.__ModuleLoader__.load({
 .bb-btn-primary:hover{filter:brightness(1.06);background:var(--dsw-alias-state-business-primary,#4176e6)}
 .bb-dialog-mask{position:absolute;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.4)}
 .bb-dialog{width:min(620px,100%);max-height:100%;display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:12px;background:var(--dsw-alias-bg-layer-1,#1c1f26);border:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.35));box-shadow:0 24px 60px rgba(0,0,0,.45);color:var(--dsw-alias-label-primary,#e8e9ea);font-size:12px}
+.bb-dialog:focus{outline:none}
 .bb-dialog-head{font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+.bb-dialog-title{flex:1;min-width:0}
+.bb-dialog-close{color:var(--dsw-alias-label-tertiary,#8b94a3)}
+.bb-tabs{flex:none;display:flex;align-items:center;gap:2px;padding:2px;border-radius:8px;background:var(--dsw-alias-bg-base,#111318);border:.5px solid var(--dsw-alias-border-l3,rgba(128,128,128,.2))}
+.bb-tabs__tab{flex:0 0 auto;height:24px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#a8adb5);font:inherit;font-size:11.5px;line-height:1;cursor:pointer}
+.bb-tabs__tab:hover{color:var(--dsw-alias-label-primary,#e8e9ea)}
+.bb-tabs__tab[aria-selected=true]{background:var(--dsw-alias-interactive-bg-selected,rgba(65,118,230,.16));color:var(--dsw-alias-label-primary,#e8e9ea);font-weight:600}
+.bb-tabs__tab:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4176e6);outline-offset:-2px}
+.bb-shortcuts{flex:1;min-height:228px;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:2px}
+.bb-shortcuts__list{display:flex;flex-direction:column;gap:2px}
+.bb-shortcut{display:flex;align-items:center;gap:12px;min-height:46px;padding:5px 10px;border-radius:8px}
+.bb-shortcut:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.1))}
+.bb-shortcut__text{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.bb-shortcut__name{font-size:12px;font-weight:600;line-height:16px;color:var(--dsw-alias-label-primary,#e8e9ea)}
+.bb-shortcut__desc{font-size:11px;line-height:15px;color:var(--dsw-alias-label-tertiary,#8b94a3)}
+.bb-shortcut__recorder{flex:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:94px;height:28px;padding:0 10px;border:.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.35));border-radius:7px;background:var(--dsw-alias-bg-layer-2,#23262d);color:var(--dsw-alias-label-primary,#e8e9ea);font:inherit;font-size:11px;font-weight:500;line-height:1;white-space:nowrap;cursor:pointer}
+.bb-shortcut__recorder:hover{border-color:var(--dsw-alias-state-business-primary,#4176e6);color:var(--dsw-alias-label-primary,#e8e9ea)}
+.bb-shortcut__recorder:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4176e6);outline-offset:1px}
+.bb-shortcut__recorder--active{border-color:var(--dsw-alias-state-business-primary,#4176e6);box-shadow:0 0 0 2px var(--dsw-alias-interactive-bg-selected,rgba(65,118,230,.16));color:var(--dsw-alias-label-primary,#e8e9ea)}
+.bb-shortcut__capture{font-weight:500}
+.bb-shortcuts__hint{color:var(--dsw-alias-label-secondary,#a8adb5);font-size:11px;line-height:1.5}
+.bb-shortcuts__error{color:var(--dsw-alias-label-primary,#e8e9ea);font-size:11.5px;font-weight:500;line-height:1.5;padding-left:8px;border-left:2px solid var(--dsw-alias-state-error-primary,#e5484d)}
+.bb-bookmarks-panel{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
 .bb-dialog-list{flex:1;min-height:60px;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:2px}
 .bb-dialog-row{display:flex;align-items:center;gap:6px}
 .bb-dialog-row .bb-input-name{flex:0 0 120px}
@@ -558,12 +763,122 @@ window.__ModuleLoader__.load({
     }
 
     // ---------- bookmark dialog ----------
+    function ShortcutRecorder({ action, shortcuts, recording, onRecord, onCancel }) {
+      const current = shortcuts[action];
+      const active = recording === action;
+      return h('button', {
+        type: 'button', className: active ? 'bb-shortcut__recorder bb-shortcut__recorder--active' : 'bb-shortcut__recorder',
+        'data-action': action, 'aria-label': active ? t('shortcutRecordingFor', { action: t(action) }) : t('shortcutEdit', { label: t(action), shortcut: formatShortcut(current) }),
+        'aria-pressed': active,
+        onClick: event => { event.stopPropagation(); if (active) onCancel(); else onRecord(action); },
+      }, active ? h('span', { className: 'bb-shortcut__capture' }, t('shortcutRecording')) : formatShortcut(current));
+    }
+
     function BookmarkDialog({ bookmarks, onCancel, onApply }) {
       const [rows, setRows] = React.useState(() => bookmarks.map(item => ({ ...item })));
       const [name, setName] = React.useState('');
       const [url, setUrl] = React.useState('');
       const [device, setDevice] = React.useState('desktop');
       const [error, setError] = React.useState('');
+      const shortcuts = useShortcuts();
+      const dialogRef = React.useRef(null);
+      const [tab, setTab] = React.useState('bookmarks');
+      const [draftShortcuts, setDraftShortcuts] = React.useState(() => cloneShortcuts(shortcuts));
+      const [recording, setRecording] = React.useState('');
+      const [shortcutError, setShortcutError] = React.useState('');
+      const draftRef = React.useRef(draftShortcuts);
+      draftRef.current = draftShortcuts;
+      const stopRecording = () => {
+        setRecording('');
+        setShortcutError('');
+      };
+      const record = action => {
+        setRecording(action);
+        setShortcutError('');
+      };
+      const finishRecording = (action, candidate) => {
+        const current = draftRef.current;
+        if (!action || !candidate) return;
+        const conflict = SHORTCUT_ACTIONS.find(other => other !== action && sameShortcut(current[other], candidate));
+        if (conflict) {
+          setShortcutError(t('shortcutConflict', { action: shortcutLabel(conflict) }));
+          return;
+        }
+        const next = { ...current, [action]: candidate };
+        draftRef.current = next;
+        setDraftShortcuts(next);
+        stopRecording();
+      };
+      const resetDraft = () => {
+        const restored = cloneShortcuts(DEFAULT_SHORTCUTS);
+        draftRef.current = restored;
+        setDraftShortcuts(restored);
+      };
+      const switchTab = next => {
+        stopRecording();
+        setTab(next);
+        requestAnimationFrame(() => { try { document.getElementById(`bb-tab-${next}`)?.focus(); } catch (error) {} });
+      };
+      const onTabKeyDown = event => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        switchTab(tab === 'bookmarks' ? 'shortcuts' : 'bookmarks');
+      };
+      const trapFocus = event => {
+        if (event.key !== 'Tab') return;
+        const dialog = dialogRef.current;
+        if (!dialog) return;
+        const focusable = Array.from(dialog.querySelectorAll('button, input, select, textarea, [href], [tabindex]'))
+          .filter(node => !node.disabled && node.tabIndex >= 0 && node.offsetParent !== null);
+        if (focusable.length === 0) { event.preventDefault(); return; }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+        if (event.shiftKey) {
+          if (active === first || active === dialog || !dialog.contains(active)) { event.preventDefault(); last.focus(); }
+        } else if (active === last || !dialog.contains(active)) {
+          event.preventDefault();
+          first.focus();
+        }
+      };
+      React.useEffect(() => {
+        const dialog = dialogRef.current;
+        if (!dialog) return undefined;
+        const previous = document.activeElement;
+        try { dialog.focus(); } catch (error) {}
+        return () => {
+          if (previous && previous.isConnected && typeof previous.focus === 'function') {
+            try { previous.focus(); } catch (error) {}
+          }
+        };
+      }, []);
+      React.useEffect(() => {
+        if (!recording) return undefined;
+        const action = recording;
+        const onKeyDown = event => {
+          event.preventDefault();
+          event.stopPropagation();
+          event.stopImmediatePropagation();
+          if (event.repeat) return;
+          if (event.key === 'Escape' || event.code === 'Escape') { stopRecording(); return; }
+          const candidate = shortcutFromKeyboard(event);
+          if (!candidate) {
+            if (!MODIFIER_CODES.has(event.code)) setShortcutError(t('shortcutNeedsModifier'));
+            return;
+          }
+          finishRecording(action, candidate);
+        };
+        const onKeyUp = event => { event.preventDefault(); event.stopPropagation(); };
+        window.addEventListener('keydown', onKeyDown, true);
+        window.addEventListener('keyup', onKeyUp, true);
+        const onBlur = () => stopRecording();
+        window.addEventListener('blur', onBlur);
+        return () => {
+          window.removeEventListener('keydown', onKeyDown, true);
+          window.removeEventListener('keyup', onKeyUp, true);
+          window.removeEventListener('blur', onBlur);
+        };
+      }, [recording]);
       const patch = (id, next) => setRows(list => list.map(row => row.id === id ? { ...row, ...next } : row));
       const add = () => {
         const cleanName = name.trim();
@@ -575,23 +890,49 @@ window.__ModuleLoader__.load({
         setName(''); setUrl(''); setError('');
       };
       const apply = () => {
+        stopRecording();
         const cleaned = [];
         for (let index = 0; index < rows.length; index += 1) {
           const row = rows[index];
           const cleanName = String(row.name || '').trim();
           const cleanUrl = normalizeUrl(row.url);
-          if (!cleanName || !cleanUrl) { setError(t('missingField', { n: index + 1 })); return; }
-          if (!isHttpUrl(cleanUrl)) { setError(t('invalidUrl', { n: index + 1 })); return; }
+          if (!cleanName || !cleanUrl) { setTab('bookmarks'); setError(t('missingField', { n: index + 1 })); return; }
+          if (!isHttpUrl(cleanUrl)) { setTab('bookmarks'); setError(t('invalidUrl', { n: index + 1 })); return; }
           cleaned.push({ ...row, name: cleanName, url: cleanUrl });
         }
-        onApply(cleaned);
+        onApply(cleaned, draftRef.current);
       };
       return h('div', {
         className: 'bb-dialog-mask',
-        onClick: event => { if (event.target === event.currentTarget) onCancel(); },
+        onClick: event => {
+          if (event.target !== event.currentTarget) return;
+          if (recording) { stopRecording(); return; }
+          onCancel();
+        },
       },
-        h('div', { className: 'bb-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('manage') },
-          h('div', { className: 'bb-dialog-head' }, h(GearIcon, { size: 14 }), h('span', null, t('manage'))),
+        h('div', { ref: dialogRef, tabIndex: -1, className: 'bb-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('settings'), onKeyDown: trapFocus },
+          h('div', { className: 'bb-dialog-head' },
+            h(GearIcon, { size: 14 }), h('span', { className: 'bb-dialog-title' }, t('settings')),
+            h('button', { type: 'button', className: 'bb-iconbtn bb-dialog-close', title: t('close'), 'aria-label': t('close'), onClick: onCancel }, h(CloseIcon))),
+          h('div', { className: 'bb-tabs', role: 'tablist', 'aria-label': t('settings'), onKeyDown: onTabKeyDown },
+            h('button', { id: 'bb-tab-bookmarks', type: 'button', role: 'tab', className: 'bb-tabs__tab', 'aria-selected': tab === 'bookmarks', 'aria-controls': 'bb-panel-bookmarks', tabIndex: tab === 'bookmarks' ? 0 : -1, onClick: () => switchTab('bookmarks') }, t('bookmarksTab')),
+            h('button', { id: 'bb-tab-shortcuts', type: 'button', role: 'tab', className: 'bb-tabs__tab', 'aria-selected': tab === 'shortcuts', 'aria-controls': 'bb-panel-shortcuts', tabIndex: tab === 'shortcuts' ? 0 : -1, onClick: () => switchTab('shortcuts') }, t('shortcutsTab'))),
+          tab === 'shortcuts' ? h('div', { id: 'bb-panel-shortcuts', role: 'tabpanel', 'aria-labelledby': 'bb-tab-shortcuts', className: 'bb-shortcuts' },
+            h('div', { className: 'bb-hint' }, t('shortcutsIntro')),
+            h('div', { className: 'bb-shortcuts__list', role: 'list', 'aria-label': t('shortcutEntry') },
+              SHORTCUT_ACTIONS.map(action => h('div', { key: action, className: 'bb-shortcut', role: 'listitem' },
+                h('div', { className: 'bb-shortcut__text' },
+                  h('span', { className: 'bb-shortcut__name' }, t(action)),
+                  h('span', { className: 'bb-shortcut__desc' }, t(`${action}Desc`))),
+                h(ShortcutRecorder, { action, shortcuts: draftShortcuts, recording, onRecord: record, onCancel: stopRecording })))),
+            recording ? h('div', { className: 'bb-shortcuts__hint', role: 'status' }, t('shortcutRecordingFor', { action: shortcutLabel(recording) })) : null,
+            shortcutError ? h('div', { className: 'bb-shortcuts__error', role: 'alert' }, shortcutError) : null,
+            h('div', { className: 'bb-hint' }, t('shortcutsHint')),
+            h('div', { className: 'bb-dialog-foot' },
+              h('button', { type: 'button', className: 'bb-btn', onClick: () => { stopRecording(); resetDraft(); } }, t('resetDefaults')),
+              h('span', { className: 'bb-spacer' }),
+              h('button', { type: 'button', className: 'bb-btn', onClick: onCancel }, t('cancel')),
+              h('button', { type: 'button', className: 'bb-btn bb-btn-primary', onClick: apply }, t('applyClose')))) : h('div', { id: 'bb-panel-bookmarks', role: 'tabpanel', 'aria-labelledby': 'bb-tab-bookmarks', className: 'bb-bookmarks-panel' },
           h('div', { className: 'bb-dialog-list' },
             rows.length === 0 ? h('div', { className: 'bb-dialog-empty' }, t('emptyBookmarks')) : null,
             rows.map(row => h('div', { key: row.id, className: 'bb-dialog-row' },
@@ -639,7 +980,7 @@ window.__ModuleLoader__.load({
             }, t('resetDefaults')),
             h('span', { className: 'bb-spacer' }),
             h('button', { type: 'button', className: 'bb-btn', onClick: onCancel }, t('cancel')),
-            h('button', { type: 'button', className: 'bb-btn bb-btn-primary', onClick: apply }, t('applyClose')))));
+            h('button', { type: 'button', className: 'bb-btn bb-btn-primary', onClick: apply }, t('applyClose'))))));
     }
 
     // ---------- guest lane ----------
@@ -650,6 +991,7 @@ window.__ModuleLoader__.load({
     // placeholder, so leaving the panel hides the layer instead of tearing down
     // a loaded page (scroll position, form state and playback survive).
     let laneSingleton = null;
+    let currentDock = null;
     function browserLane() {
       laneSingleton ??= createLane();
       return laneSingleton;
@@ -883,10 +1225,12 @@ window.__ModuleLoader__.load({
         node.addEventListener('before-input-event', event => {
           if (element !== node) return;
           const input = event.input;
-          if (!input || input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return;
-          if (input.key === '+' || input.key === '=') { event.preventDefault(); lane.zoomIn(); }
-          else if (input.key === '-' || input.key === '_') { event.preventDefault(); lane.zoomOut(); }
-          else if (input.key === '0') { event.preventDefault(); lane.resetZoom(); }
+          if (!input || input.type !== 'keyDown') return;
+          const shortcuts = currentShortcuts();
+          const candidate = shortcutFromInput(input);
+          const action = shortcutFor(shortcuts, candidate);
+          if (!runShortcut(lane, currentDock, action)) return;
+          event.preventDefault();
         });
         node.addEventListener('did-start-loading', () => { if (element === node) setState({ loading: true, error: '' }); });
         node.addEventListener('did-stop-loading', () => {
@@ -1067,8 +1411,10 @@ window.__ModuleLoader__.load({
     function BookmarkBrowser({ ctx, dock, onClose }) {
       const lane = browserLane();
       const data = useData();
+      const shortcuts = useShortcuts();
       const minimized = useDock(dock);
       const restored = React.useMemo(() => readSession(), []);
+      const rootRef = React.useRef(null);
       const hostRef = React.useRef(null);
       const addrRef = React.useRef(null);
       const [opened, setOpened] = React.useState(() => lane.getEntry() || restored);
@@ -1172,25 +1518,30 @@ window.__ModuleLoader__.load({
             onClose();
             return;
           }
-          if (dialog || !opened || !(event.ctrlKey || event.metaKey) || event.altKey) return;
-          if (event.key === '+' || event.key === '=') { event.preventDefault(); lane.zoomIn(); }
-          else if (event.key === '-' || event.key === '_') { event.preventDefault(); lane.zoomOut(); }
-          else if (event.key === '0') { event.preventDefault(); lane.resetZoom(); }
+          if (dialog) return;
+          const active = document.activeElement;
+          const root = rootRef.current;
+          if (!root?.contains(active) && !active?.classList?.contains('bb-webview')) return;
+          const action = matchesShortcutEvent(shortcuts, event);
+          if (!action || (action !== 'collapse' && !opened)) return;
+          if (!runShortcut(lane, dock, action)) return;
+          event.preventDefault();
         };
         document.addEventListener('keydown', onKeyDown);
         return () => document.removeEventListener('keydown', onKeyDown);
-      }, [dialog, minimized, opened, onClose]);
+      }, [dialog, minimized, opened, onClose, shortcuts]);
 
-      const applyBookmarks = rows => {
+      const applyBookmarks = (rows, nextShortcuts) => {
+        const shortcutsSaved = shortcutStore.replace(nextShortcuts);
         store.replaceBookmarks(rows);
         setDialog(false);
-        setToast(t('saved'));
+        setToast(t(shortcutsSaved ? 'saved' : 'storageError'));
         if (opened && opened.id && !rows.some(row => row.id === opened.id)) closePage();
       };
 
       const idle = !opened;
 
-      return h('div', { className: 'bb-root' },
+      return h('div', { ref: rootRef, className: 'bb-root' },
         h('div', { className: 'bb-strip' },
           h('div', { className: 'bb-strip-scroll' },
             data.bookmarks.length === 0
@@ -1209,7 +1560,7 @@ window.__ModuleLoader__.load({
               type: 'button', className: 'bb-iconbtn', title: t('minimize'), 'aria-label': t('minimize'),
               onClick: () => dock.minimize(),
             }, h(MinimizeIcon)),
-            h('button', { type: 'button', className: 'bb-iconbtn', title: t('manage'), 'aria-label': t('manage'), onClick: () => setDialog(true) }, h(GearIcon)),
+            h('button', { type: 'button', className: 'bb-iconbtn', title: t('settings'), 'aria-label': t('settings'), onClick: () => setDialog(true) }, h(GearIcon)),
             h('button', { type: 'button', className: 'bb-iconbtn', title: t('closePanel'), 'aria-label': t('closePanel'), onClick: onClose }, h(CloseIcon)))),
         opened ? h('div', { className: 'bb-nav' },
           h('button', { type: 'button', className: 'bb-iconbtn', title: t('back'), 'aria-label': t('back'), disabled: !page.canBack, onClick: () => lane.goBack() }, h(BackIcon)),
@@ -1223,7 +1574,7 @@ window.__ModuleLoader__.load({
             onKeyDown: submitAddress,
           }),
           page.title ? h('span', { className: 'bb-nav-title', title: page.title }, page.title) : null,
-          h(ZoomControls, { page, lane }),
+          h(ZoomControls, { page, lane, shortcuts }),
           h('button', {
             type: 'button', className: 'bb-devchip', title: t('switchDevice'),
             'aria-label': t('switchDevice'), 'aria-pressed': opened.device === 'mobile',
@@ -1273,6 +1624,7 @@ window.__ModuleLoader__.load({
     function createDock(ctx) {
       let minimized = readDockState();
       let collapsed = readDockCollapsed();
+      let wide = true;
       const listeners = new Set();
       const notify = () => { for (const listener of listeners) { try { listener(); } catch (error) { console.error(error); } } };
       const activePanel = () => ctx.layout?.panelInfo?.getSnapshot?.().activePanelId ?? null;
@@ -1313,7 +1665,19 @@ window.__ModuleLoader__.load({
         },
         minimize() { dock.setMinimized(true); },
         restore() { dock.setMinimized(false); },
+        setWide(next) { wide = next; },
         collapse() { if (minimized) setCollapsed(true); },
+        collapseShortcut() {
+          if (collapsed) return false;
+          if (!minimized) {
+            dock.minimize();
+            if (wide) setCollapsed(true);
+            return true;
+          }
+          if (!wide) return false;
+          setCollapsed(true);
+          return true;
+        },
         activate() { if (minimized) setCollapsed(false); },
       };
       if (typeof ctx.layout?.panelInfo?.subscribe === 'function') {
@@ -1370,6 +1734,7 @@ window.__ModuleLoader__.load({
     function BookmarkDock({ ctx, dock, lane, wide }) {
       const minimized = useDock(dock);
       const collapsed = useDockCollapsed(dock);
+      const shortcuts = useShortcuts();
       const cardRef = React.useRef(null);
       const hostRef = React.useRef(null);
       const [page, setPage] = React.useState(() => lane.snapshot());
@@ -1382,6 +1747,23 @@ window.__ModuleLoader__.load({
       const tiny = !!size && size.width <= DOCK_COMPACT_THRESHOLD;
       const short = !!size && size.height <= DOCK_COMPACT_THRESHOLD;
       const expanded = minimized && !collapsed && wide && !short;
+      React.useEffect(() => {
+        dock.setWide?.(wide);
+        return () => dock.setWide?.(false);
+      }, [dock, wide]);
+      React.useEffect(() => {
+        if (!minimized || !wide || collapsed) return undefined;
+        const onKeyDown = event => {
+          const active = document.activeElement;
+          const card = cardRef.current;
+          if (!card?.contains(active) && !active?.classList?.contains('bb-webview')) return;
+          const action = matchesShortcutEvent(currentShortcuts(), event);
+          if (!runShortcut(lane, dock, action)) return;
+          event.preventDefault();
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+      }, [dock, lane, minimized, wide, collapsed]);
       React.useEffect(() => {
         if (!expanded) return undefined;
         const host = hostRef.current;
@@ -1416,20 +1798,6 @@ window.__ModuleLoader__.load({
         const active = resizeRef.current;
         if (active) active.finish();
       }, []);
-      React.useEffect(() => {
-        if (!minimized || collapsed || !wide) return undefined;
-        const onKeyDown = event => {
-          if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-          const active = document.activeElement;
-          const card = cardRef.current;
-          if (!card?.contains(active) && !active?.classList?.contains('bb-webview')) return;
-          if (event.key === '+' || event.key === '=') { event.preventDefault(); lane.zoomIn(); }
-          else if (event.key === '-' || event.key === '_') { event.preventDefault(); lane.zoomOut(); }
-          else if (event.key === '0') { event.preventDefault(); lane.resetZoom(); }
-        };
-        document.addEventListener('keydown', onKeyDown);
-        return () => document.removeEventListener('keydown', onKeyDown);
-      }, [lane, minimized, collapsed, wide]);
       const resetCompactSize = () => {
         const current = sizeRef.current;
         if (!current) return;
@@ -1562,6 +1930,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'bb-dock-resize-glyph' }, h(ResizeGripIcon))),
       ];
       const idle = !page.address;
+      const collapseTitle = withShortcut('collapse', shortcuts);
       return h('section', {
         ref: cardRef, className: 'bb-dock', 'data-resizing': resizing ? 'true' : undefined,
         'data-narrow': narrow ? 'true' : undefined, 'data-tiny': tiny ? 'true' : undefined, 'data-short': short ? 'true' : undefined,
@@ -1573,9 +1942,9 @@ window.__ModuleLoader__.load({
             h('span', { className: 'bb-dock-mark' }, h(BookmarkIcon, { size: 14 })),
             h('span', { className: 'bb-dock-name' }, t('dockTitle')),
             page.title ? h('span', { className: 'bb-dock-page', title: page.title }, page.title) : null) : null,
-          showTitle && showDockZoom ? h(ZoomControls, { page, lane, className: 'bb-zoom--dock' }) : null,
+          showTitle && showDockZoom ? h(ZoomControls, { page, lane, className: 'bb-zoom--dock', shortcuts }) : null,
           h('button', {
-            type: 'button', className: 'bb-dock-toggle', title: t('collapse'), 'aria-label': t('collapse'),
+            type: 'button', className: 'bb-dock-toggle', title: collapseTitle, 'aria-label': collapseTitle,
             onClick: () => dock.collapse(),
           }, h(MinusIcon, { size: 14 }))),
         short ? null : h('div', { className: 'bb-dock-body' },
@@ -1604,6 +1973,7 @@ window.__ModuleLoader__.load({
       syncLocale();
       ctx.effect(() => ctx.locale.subscribe(syncLocale), `${NS}:locale-subscription`);
       const dock = createDock(ctx);
+      currentDock = dock;
       dockLocaleNotify = dock.notifyLocale;
       ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
         name: 'sidebar.panellist', id: PANEL_ID, order: 6, locale: NS,
@@ -1616,7 +1986,7 @@ window.__ModuleLoader__.load({
         name: 'sidebar.footer.action', id: DOCK_ID, order: 2, locale: NS,
       }, props => h(BookmarkDock, { ctx, dock, lane: browserLane(), wide: props.wide !== false }))), `${NS}:workbench-dock`);
       // The lane outlives every panel mount; only the plugin itself retires it.
-      ctx.effect(() => () => { dockLocaleNotify = null; disposeBrowserLane(); }, `${NS}:lane`);
+      ctx.effect(() => () => { if (currentDock === dock) currentDock = null; dockLocaleNotify = null; disposeBrowserLane(); }, `${NS}:lane`);
     }
 
     return { apply, inject: ['slots', 'locale', 'layout'] };
